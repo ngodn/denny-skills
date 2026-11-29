@@ -9,7 +9,7 @@ Two numbers decide how long a set of lanes lasts.
 
 The usage windows (five hours, seven days) are shared by every Claude Code session of the account. They come
 from the newest `rate_limit_event` in any lane's `events.jsonl`, or from `~/.claude.json` when that copy is
-newer. A fraction of 1.0 stops every lane and the lead in the same minute.
+newer (`$CLAUDE_CONFIG_DIR/.claude.json` for a session on another account). A fraction of 1.0 stops every lane and the lead in the same minute.
 
 The session size is what a lane re-reads on every request: the input, cache-read and cache-write tokens of its
 last assistant message. `run $` is what the newest run cost at list price. `wake` is the cache the first request of the run had to write again, which is what a
@@ -20,6 +20,7 @@ fresh from its handoff file than to resume (lane_handoff.sh).
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -114,7 +115,9 @@ def local(iso):
 def cached_windows():
     """The copy Claude Code keeps in ~/.claude.json: percent values and ISO reset times."""
     try:
-        data = json.loads((Path.home() / ".claude.json").read_text())["cachedUsageUtilization"]
+        # A session on another account runs with CLAUDE_CONFIG_DIR set and keeps its copy there.
+        home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home())
+        data = json.loads((home / ".claude.json").read_text())["cachedUsageUtilization"]
         util = data["utilization"]
         out = {}
         for key in ("five_hour", "seven_day"):
