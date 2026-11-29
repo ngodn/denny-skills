@@ -27,8 +27,8 @@
 #   id      the session/thread/conversation id from the earlier run's id.txt
 #
 # Run folder: <root>/work/agents/<lane>-<stamp>/ with prompt.md, events.jsonl (the vendor's own
-# stream), stderr.log, pid.txt, exit.txt, id.txt, last-message.md, vendor.txt, model.txt, and add-dirs.txt
-# when LANE_ADD_DIRS was set.
+# stream), stderr.log, pid.txt, exit.txt, id.txt, last-message.md, vendor.txt, model.txt, brief.txt, and
+# add-dirs.txt when LANE_ADD_DIRS was set.
 # Prints the run folder first, so a watcher (watch_lane.py) can be pointed at it at once.
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -64,8 +64,8 @@ if [ "${1:-}" = "--attach" ]; then
 elif [ "${1:-}" = "--resume" ]; then
   RESUME="${2:?id}"; shift 2; printf '%s\n' "${*:-continue}" > "$RUN/prompt.md"
 else
-  BRIEF="${1:?brief}"; shift
-  { echo "You are the $LANE lane. Your brief is the file $BRIEF. Read it in full first and follow it. The project root is $ROOT. Between steps, check your mailbox with: python3 $SCRIPT_DIR/mail.py read $LANE. Write your final report to the REPORT.md path the brief names and finish with a short summary of what you did, what you measured, what is open, and what you deleted."
+  BRIEF="${1:?brief}"; shift; echo "$BRIEF" > "$RUN/brief.txt"  # lane_handoff.sh reads it back
+  { echo "You are the $LANE lane. Your brief is the file $BRIEF. Read it in full first and follow it. The project root is $ROOT. Between steps, check your mailbox with: python3 $SCRIPT_DIR/mail.py read $LANE. Write your final report to the REPORT.md path the brief names and finish with a short summary of what you did, what you measured, what is open, and what you deleted. Keep a handoff file current at $ROOT/work/agents/handoff/$LANE.md as you work (your scope, every standing rule you were given, where things are, the state of each item, next steps, traps): a fresh session takes over from it when this one has grown large."
     [ -n "${*:-}" ] && printf '\n%s\n' "$*"; } > "$RUN/prompt.md"
 fi
 PROMPT="$(cat "$RUN/prompt.md")"

@@ -2,7 +2,7 @@
 # Lead's status watch: one line per change the lead should act on or report. Run it under the Monitor tool.
 #
 # usage: leadwatch.sh [--units GLOB]... [--files DIR]... [--proc NAME=REGEX]... [--disk PATH:GB]...
-#                     [--beat SECONDS] [--interval SECONDS]
+#                     [--usage ROOT]... [--beat SECONDS] [--interval SECONDS]
 #
 #   --units GLOB       systemd user units to follow (default 'lane-*'); prints "[UNIT ENDED] <units>"
 #   --files DIR        a folder where results for the user appear (not recursive); prints "[NEW FILES] <paths>"
@@ -10,21 +10,26 @@
 #   --proc NAME=REGEX  a process to follow, matched against `ps -eo args`; anchor it to the executable path
 #                      ('^[^ ]*Game-Win64-Shipping\.exe'); prints "[NAME STARTED]" and "[NAME CLOSED]"
 #   --disk PATH:GB     prints "[DISK] <path> <n>G free" on every pass while free space is under GB
+#   --usage ROOT       follow the account's usage windows through the lanes under ROOT (lane_usage.py): prints
+#                      "[USAGE] ..." when the week passes 50, 70, 85 and 95 percent or the five-hour window 85,
+#                      and adds the numbers to the heartbeat
 #   --beat SECONDS     heartbeat with the running units (default 1200, 0 = none), so the lead reports unasked
 #
 # The lead looks at each new file before passing it on, gives a lane that ended its next job, and tells the
 # user only what changed. A Monitor expires (30 minutes at most): re-arm this watch on every expiry notice.
 set -u
-UNITS=(); FILES=(); PROCS=(); DISKS=(); BEAT=1200; INTERVAL=30
+HERE="$(cd "$(dirname "$0")" && pwd)"
+UNITS=(); FILES=(); PROCS=(); DISKS=(); USAGE=(); BEAT=1200; INTERVAL=30
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --units) UNITS+=("$2"); shift 2 ;;
     --files) FILES+=("$2"); shift 2 ;;
     --proc) PROCS+=("$2"); shift 2 ;;
     --disk) DISKS+=("$2"); shift 2 ;;
+    --usage) USAGE+=("$2"); shift 2 ;;
     --beat) BEAT="$2"; shift 2 ;;
     --interval) INTERVAL="$2"; shift 2 ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     *) echo "leadwatch.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -37,7 +42,21 @@ snap_files() {
     \( -name '*.png' -o -name '*.jpg' -o -name '*.mp4' -o -name '*.md' \) 2>/dev/null | sort
 }
 
-prev_units=$(snap_units); prev_files=$(snap_files); last_beat=$(date +%s)
+usage_line() { [ "${#USAGE[@]}" -gt 0 ] && python3 -I "$HERE/lane_usage.py" "${USAGE[@]}" --line 2>/dev/null; }
+usage_level() { # the highest threshold passed: "<week step> <five-hour step>"
+  python3 -I "$HERE/lane_usage.py" "${USAGE[@]}" --json 2>/dev/null | python3 -I -c '
+import json, sys
+try:
+    w = json.load(sys.stdin)["windows"]
+except Exception:
+    print("0 0"); raise SystemExit
+week = (w.get("seven_day") or {}).get("utilization") or 0
+five = (w.get("five_hour") or {}).get("utilization") or 0
+print(max([s for s in (0, 50, 70, 85, 95) if week * 100 >= s]), 85 if five >= 0.85 else 0)'
+}
+
+prev_units=$(snap_units); prev_files=$(snap_files); last_beat=$(date +%s); prev_level="0 0"
+[ "${#USAGE[@]}" -gt 0 ] && prev_level=$(usage_level)
 declare -A prev_proc
 for p in "${PROCS[@]}"; do prev_proc["${p%%=*}"]=0; done
 
@@ -67,9 +86,17 @@ while true; do
     [ -n "$free" ] && [ "$free" -lt "$min" ] && echo "[DISK] $path ${free}G free"
   done
 
+  if [ "${#USAGE[@]}" -gt 0 ]; then
+    level=$(usage_level)
+    if [ "${level% *}" -gt "${prev_level% *}" ] || [ "${level#* }" -gt "${prev_level#* }" ]; then
+      echo "[USAGE] $(usage_line)"
+    fi
+    prev_level=$level
+  fi
+
   now=$(date +%s)
   if [ "$BEAT" -gt 0 ] && [ $((now - last_beat)) -ge "$BEAT" ]; then
-    echo "[HEARTBEAT $(date +%H:%M)] running: $(echo "$units" | tr '\n' ' ')"
+    echo "[HEARTBEAT $(date +%H:%M)] running: $(echo "$units" | tr '\n' ' ')$([ "${#USAGE[@]}" -gt 0 ] && echo "| $(usage_line)")"
     last_beat=$now
   fi
   sleep "$INTERVAL"

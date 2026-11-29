@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Restart a Claude lane as a fresh session from its handoff file, so a long-running lane stops paying for its
+# whole history on every request.
+#
+# usage: lane_handoff.sh path <root> <lane>               print the handoff file's path
+#        lane_handoff.sh ask <root> <lane>                resume the lane for one turn to write its handoff file
+#        lane_handoff.sh restart <root> <lane> [message]  start a fresh session from the brief and the handoff
+#        lane_handoff.sh wake <root> <lane> <message>     resume the lane, or restart it fresh when that is cheaper
+#
+# The handoff file is <root>/work/agents/handoff/<lane>.md. A lane started by run_lane.sh is told to keep it
+# current, so `restart` works at any moment, also after a usage limit cut the lane off. `ask` is for a lane that
+# has none yet: it costs one full-size turn, the last one.
+#
+# `wake` is what mailwake.sh and autoresume.py call. It restarts fresh when the lane's session is larger than
+# LANE_FRESH_ABOVE tokens (default 250000, see lane_usage.py) and the handoff file was written during or after
+# the lane's last run. Otherwise it resumes, and asks a large lane to bring its handoff file up to date so the
+# next wake can be a fresh one. LANE_FRESH_ABOVE=0 always resumes.
+#
+# Model, effort and extra folders come from the lane's newest run folder; LANE_MODEL and LANE_EFFORT override.
+# Each command prints what it did and the run it started. It returns at once: the lane runs as its own unit.
+set -u
+HERE="$(cd "$(dirname "$0")" && pwd)"
+CMD="${1:?usage: lane_handoff.sh path|ask|restart|wake <root> <lane> [message]}"
+ROOT="$(cd "${2:?root}" && pwd -P)" || exit 2
+LANE="${3:?lane}"; shift 3
+MSG="${*:-}"
+AG="$ROOT/work/agents"
+HANDOFF="$AG/handoff/$LANE.md"
+FRESH_ABOVE="${LANE_FRESH_ABOVE:-250000}"
+
+runs() { ls -d "$AG/$LANE"-[0-9]*-[0-9]* 2>/dev/null | sort; }
+newest() { runs | tail -1; }
+from_runs() { # <file>: its content from the newest run that has it
+  local r; for r in $(runs | tac); do [ -s "$r/$1" ] && { cat "$r/$1"; return 0; }; done; return 1
+}
+brief() { # the brief the lane was first started on (a restart brief is never it)
+  local r b
+  for r in $(runs); do
+    b=$(cat "$r/brief.txt" 2>/dev/null)
+    [ -n "$b" ] || b=$(sed -n 's/.*Your brief is the file \(.*\)\. Read it in full first.*/\1/p' "$r/prompt.md" 2>/dev/null | head -1)
+    case "$b" in ""|*/handoff/*-restart.md) continue ;; *) echo "$b"; return ;; esac
+  done
+}
+launch() { # <brief or --resume> [args...]: start the lane detached, as its own unit when systemd can
+  local model effort
+  read -r model effort <<< "$(from_runs model.txt || echo 'opus medium')"
+  model="${LANE_MODEL:-$model}"; effort="${LANE_EFFORT:-${effort:-medium}}"
+  ( cd "$ROOT" && LANE_ADD_DIRS="$(from_runs add-dirs.txt || true)" setsid \
+      "$HERE/run_lane_unit.sh" claude "$model" "$effort" "$ROOT" "$LANE" "$@" \
+      >> "$AG/handoff/$LANE.launch.log" 2>&1 < /dev/null & )
+  echo "$LANE: $model $effort"
+}
+
+mkdir -p "$AG/handoff"
+case "$CMD" in
+  path) echo "$HANDOFF" ;;
+
+  ask)
+    id=$(from_runs id.txt | tail -1); [ -n "$id" ] || { echo "$LANE: no session id in any run folder" >&2; exit 1; }
+    ask="$(sed "s#LANE_HANDOFF#$HANDOFF#g" "$HERE/../templates/handoff-ask.md")"
+    [ -n "$MSG" ] && ask="$ask"$'\n\n'"$MSG"
+    launch --resume "$id" "$ask"; echo "asked for $HANDOFF" ;;
+
+  restart)
+    [ -s "$HANDOFF" ] || { echo "$LANE: no handoff file ($HANDOFF); run 'ask' first" >&2; exit 1; }
+    b="$(brief)"; out="$AG/handoff/$LANE-restart.md"
+    sed -e "s#LANE_NAME#$LANE#g" -e "s#LANE_ROOT#$ROOT#g" -e "s#LANE_HANDOFF#$HANDOFF#g" \
+        -e "s#LANE_BRIEF#${b:-(none recorded; the handoff file is your brief)}#g" \
+        "$HERE/../templates/restart-brief.md" > "$out"
+    if [ -n "$MSG" ]; then launch "$out" "$MSG"; else launch "$out"; fi
+    echo "restarted fresh from $HANDOFF" ;;
+
+  wake)
+    [ -n "$MSG" ] || { echo "wake needs a message" >&2; exit 2; }
+    run="$(newest)"; [ -n "$run" ] || { echo "$LANE: no run folder" >&2; exit 1; }
+    size=$(python3 -I "$HERE/lane_usage.py" --context "$run" 2>/dev/null || echo 0)
+    if [ "$FRESH_ABOVE" -gt 0 ] && [ "${size:-0}" -gt "$FRESH_ABOVE" ] && [ -s "$HANDOFF" ] \
+        && [ "$HANDOFF" -nt "$run/prompt.md" ]; then
+      echo "$LANE: session ${size} tokens, handoff is current: fresh restart"
+      exec "$0" restart "$ROOT" "$LANE" "$MSG"
+    fi
+    id=$(from_runs id.txt | tail -1); [ -n "$id" ] || { echo "$LANE: no session id in any run folder" >&2; exit 1; }
+    if [ "$FRESH_ABOVE" -gt 0 ] && [ "${size:-0}" -gt "$FRESH_ABOVE" ]; then
+      MSG="$MSG"$'\n\n'"Your session is large (${size} tokens), so the next wake should be a fresh restart. Before you end this turn, bring your handoff file $HANDOFF up to date: scope, every standing rule, paths, the state of each item, next steps, traps."
+    fi
+    launch --resume "$id" "$MSG"; echo "resumed session $id (${size:-?} tokens)" ;;
+
+  *) echo "usage: lane_handoff.sh path|ask|restart|wake <root> <lane> [message]" >&2; exit 2 ;;
+esac

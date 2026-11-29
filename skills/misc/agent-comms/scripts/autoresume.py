@@ -28,7 +28,6 @@ import argparse
 import datetime as dt
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -124,13 +123,6 @@ def session_id(runs):
     return ""
 
 
-def add_dirs(runs):
-    for run in reversed(runs):
-        if (run / "add-dirs.txt").exists():
-            return read(run / "add-dirs.txt")
-    return ""
-
-
 def decide(runs, opts, at=None):
     """('skip' | 'wait' | 'resume', reason, reset time) for a lane, from its newest run."""
     at = at or now()
@@ -162,11 +154,6 @@ def decide(runs, opts, at=None):
     return "resume", f"limit reset at {reset:%a %H:%M}", reset
 
 
-def launcher():
-    unit = HERE / "run_lane_unit.sh"
-    return unit if unit.exists() and shutil.which("systemd-run") else HERE / "run_lane.sh"
-
-
 def resume(root, lane, runs, opts):
     run, sid = runs[-1], session_id(runs)
     if not sid:
@@ -175,8 +162,10 @@ def resume(root, lane, runs, opts):
         return
     saved = (read(run / "model.txt") or "opus high").split()
     model, effort = opts.model or saved[0], opts.effort or (saved[1] if len(saved) > 1 else "high")
-    env = dict(os.environ, LANE_ADD_DIRS=add_dirs(runs))
-    subprocess.Popen([str(launcher()), "claude", model, effort, str(root), lane, "--resume", sid, opts.message],
+    # lane_handoff.sh wake resumes the session, or starts a fresh one from the lane's handoff file when the
+    # session has grown large: after a limit the cache is cold, so a resume would pay for the whole history.
+    env = dict(os.environ, LANE_MODEL=model, LANE_EFFORT=effort)
+    subprocess.Popen([str(HERE / "lane_handoff.sh"), "wake", str(root), lane, opts.message],
                      cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
     (run / "autoresumed.txt").write_text(f"{now().isoformat()} session {sid} on {model} {effort}\n")

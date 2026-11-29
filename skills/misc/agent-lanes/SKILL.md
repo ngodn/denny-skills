@@ -71,24 +71,38 @@ matter what a lane is doing.
 
 A usage limit stops every lane and the lead in the same minute, and by default nothing moves again until the user returns and says "continue". Set a long job up so that only the lead waits:
 
-- **Each lane in its own unit, with auto-resume watching the root.** Start heavy lanes with `run_lane_unit.sh` and install `autoresume.py service install <root>` once per machine (call the Skill tool with "agent-comms" for both). A lane cut off by the limit then restarts by itself a few minutes after the reset.
-- **State on disk, always.** Brief every lane to keep its report file current as it works (done, running, next, open, and the command that continues a batch). A resumed lane starts from that file, and so does a lead that comes back hours later.
-- **Machine work runs through the limit.** A solve, render or build that needs no model for hours goes into its own unit (`systemd-run --user --slice=background.slice --unit=<name> ...`) with a log and a state file. As a child of the lane it dies with the lane's session; as a unit it is still running when the lane is resumed, and the lane's first step back is to check on it.
+- **Each lane in its own unit, with auto-resume watching the root.** Start heavy lanes with `run_lane_unit.sh` and install `autoresume.py service install <root>` once per machine (call the Skill tool with "agent-comms" for both). A lane cut off by the limit then restarts by itself a few minutes after the reset, fresh from its handoff file when its session had grown large.
+- **State on disk, always.** Brief every lane to keep its report file and its handoff file current as it works (done, running, next, open, and the command that continues a batch). A resumed or restarted lane starts from them, and so does a lead that comes back hours later.
+- **Machine work runs through the limit.** A solve, render or build that needs no model for hours goes into its own unit (`systemd-run --user --slice=background.slice --unit=<name> -p MemoryHigh=<n>G -p MemoryMax=<n>G ...`) with a log and a state file. The memory cap matters: one uncapped editor run at 16 GB plus swap got another lane's job killed. As a child of the lane it dies with the lane's session; as a unit it is still running when the lane is resumed, and the lane's first step back is to check on it.
 - **Chain the work in the brief.** The lead cannot hand out the next job while it is itself cut off, so a lane's brief names what follows each finished stage. A lane that exits 0 is finished and stays stopped until the lead returns.
-- **Fewer, cheaper lanes last longer.** Four high-effort lanes on the top model emptied a five-hour window in ninety minutes. Give each lane the cheapest model and effort that does its job, and say in the brief why a lane needs more.
 - **A deliberate stop stays stopped:** `touch <run folder>/no-autoresume` before or after stopping a lane the limit already cut off.
+
+## Usage is the budget
+
+The usage limit, not the number of lanes, caps what gets done: more lanes only empty it sooner, and then every lane and the lead stop in the same minute. Seven lanes on the top model emptied a week's limit in three days, each five-hour window in about seventy minutes. All tools below are in `agent-comms` (call the Skill tool with "agent-comms").
+
+- **Look before you fan out, and at every heartbeat:** `lane_usage.py <root>` prints the five-hour and seven-day windows and each lane's session size. Past 60 percent of the week with days left, tell the user and hold the lanes that matter least.
+- **A long session is the cost.** A lane re-reads its whole session on every request, and after an idle hour the cache is gone, so the next wake pays to write all of it again. Seven lanes of 450k to 840k tokens spent 60 percent of a five-hour window on one wake each. A fresh session that starts from a handoff file does the same work for a fraction.
+- **Every lane keeps a handoff file current** (`<root>/work/agents/handoff/<lane>.md`: scope, every standing rule, where things are, the state of each item, next steps, traps). `run_lane.sh` tells it to. Then `lane_handoff.sh restart <root> <lane>` works at any moment, and `mailwake.sh` and `autoresume.py` restart a lane fresh by themselves once its session passes 250k tokens. A lane that has no handoff file writes one with `lane_handoff.sh ask`, its last full-size turn.
+- **Read a handoff before you trust it.** It is the lane's whole memory from then on: check that the rules you gave are in it in full and that the next steps are concrete.
+- **Wake a lane rarely.** Put several orders into one mail, start a mail that needs no action with `NOTICE`, and keep lanes from mailing each other small talk. Each wake of a stopped lane costs its session size.
+- **The cheapest model and effort that does the job** for each lane; say in the brief why a lane needs more.
+- **Guard a half-done step.** A lane that changes something it must put back (a test build staged into the user's app, their files moved aside, a lock) runs `lane_guard.sh arm <root> <lane> -- <cleanup command>` first and `disarm` after it has restored things itself. A lane cut off in the middle of a test once left the user's app on a test build for four hours; the guard's watcher runs the cleanup when the lane is gone, and `arm` refuses when the five-hour window is too full to finish.
+- **The lead is the largest session,** since it reads every mail. Keep the lead's state on disk too (the decision table, a handoff of its own), run its scheduled check hourly once a mail watch is armed, skip watchers that only confirm what the check already tells it, and ask the user to compact or restart the lead at a quiet point.
 
 ## Leading for hours
 
 The user should never have to ask where things stand. Over a long job the lead's work is a loop: an event
 arrives, the lead looks, decides, hands out the next job, and says what changed.
 
-- **Three wake sources, all armed.** `leadwatch.sh` under Monitor (a lane unit ended, a result file
-  appeared, the game started or closed, disk is low, a heartbeat), `mail.py watch <lead> --ack` under
-  Monitor for lane mail, and a recurring scheduled prompt in the lead's own session (cron, every 30
-  minutes) that runs the same checks. A Monitor expires after 30 minutes: re-arm both on every expiry
-  notice. The scheduled prompt is what brings the lead back after a usage limit stopped it together
-  with the lanes; without it the lead slept through a night of finished lanes.
+- **Three wake sources.** `mail.py watch <lead> --ack` under Monitor for lane mail, a recurring scheduled
+  prompt in the lead's own session (cron, hourly) that checks units, services, disk and usage, and
+  `leadwatch.sh` under Monitor when events between checks matter (a lane unit ended, a result file
+  appeared, the game started or closed, disk is low, `--usage <root>` for the usage windows, a
+  heartbeat). A Monitor expires after 30 minutes: re-arm it on the expiry notice. The scheduled prompt
+  is what brings the lead back after a usage limit stopped it together with the lanes; without it the
+  lead slept through a night of finished lanes. Every wake costs the lead its own session size, so arm
+  only what changes what the lead does.
 - **Report on change, in the user's terms.** After each event tell the user what they can now see or
   decide, with the file to open. Nothing changed is one line. Lane names, run ids and tool names stay out.
 - **Look before you pass on.** Open every render, sheet or recording a lane calls finished. If it does not
