@@ -14,7 +14,9 @@
 # `wake` is what mailwake.sh and autoresume.py call. It restarts fresh when the lane's session is larger than
 # LANE_FRESH_ABOVE tokens (default 250000, see lane_usage.py) and the handoff file was written during or after
 # the lane's last run. Otherwise it resumes, and asks a large lane to bring its handoff file up to date so the
-# next wake can be a fresh one. LANE_FRESH_ABOVE=0 always resumes.
+# next wake can be a fresh one. LANE_FRESH_ABOVE=0 always resumes. A lane idle for more than LANE_CACHE_TTL
+# seconds (default 3600) has lost its prompt cache and would pay for its whole session again, so the threshold
+# drops to LANE_FRESH_ABOVE_COLD (default 120000) for that wake.
 #
 # Model, effort and extra folders come from the lane's newest run folder; LANE_MODEL and LANE_EFFORT override.
 # Each command prints what it did and the run it started. It returns at once: the lane runs as its own unit.
@@ -27,6 +29,8 @@ MSG="${*:-}"
 AG="$ROOT/work/agents"
 HANDOFF="$AG/handoff/$LANE.md"
 FRESH_ABOVE="${LANE_FRESH_ABOVE:-250000}"
+COLD_ABOVE="${LANE_FRESH_ABOVE_COLD:-120000}"   # the threshold once the lane's prompt cache has expired
+CACHE_TTL="${LANE_CACHE_TTL:-3600}"             # seconds of idleness after which the cache is gone
 
 runs() { ls -d "$AG/$LANE"-[0-9]*-[0-9]* 2>/dev/null | sort; }
 newest() { runs | tail -1; }
@@ -74,6 +78,10 @@ case "$CMD" in
     [ -n "$MSG" ] || { echo "wake needs a message" >&2; exit 2; }
     run="$(newest)"; [ -n "$run" ] || { echo "$LANE: no run folder" >&2; exit 1; }
     size=$(python3 -I "$HERE/lane_usage.py" --context "$run" 2>/dev/null || echo 0)
+    # A lane idle for longer than the prompt cache lives pays its whole session again on the next request, so
+    # a fresh restart wins at a much smaller size.
+    idle=$(( $(date +%s) - $(stat -c %Y "$run/events.jsonl" 2>/dev/null || date +%s) ))
+    if [ "$FRESH_ABOVE" -gt "$COLD_ABOVE" ] && [ "$idle" -gt "$CACHE_TTL" ]; then FRESH_ABOVE="$COLD_ABOVE"; fi
     if [ "$FRESH_ABOVE" -gt 0 ] && [ "${size:-0}" -gt "$FRESH_ABOVE" ] && [ -s "$HANDOFF" ] \
         && [ "$HANDOFF" -nt "$run/prompt.md" ]; then
       echo "$LANE: session ${size} tokens, handoff is current: fresh restart"
