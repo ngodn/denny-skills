@@ -24,7 +24,7 @@
 #                     (agy ids carry the effort: gemini-4-neon-high. Carbon and the Claude
 #                     models stop at high; Orchestrator takes no effort. argon, flash and
 #                     gpt-oss are gone from agy.)
-#   effort  low | medium | high, and xhigh on agy neon and hydrogen
+#   effort  low | medium | high; also xhigh, max on claude; xhigh on agy neon and hydrogen
 #   id      the session/thread/conversation id from the earlier run's id.txt
 #
 # Run folder: <root>/work/agents/<lane>-<stamp>/ with prompt.md, events.jsonl (the vendor's own
@@ -36,8 +36,10 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ORCA="${LANE_ORCA:-}"; if [ "${1:-}" = "--orca" ]; then ORCA=1; shift; fi
 VENDOR="${1:?vendor}"; MODEL="${2:?model}"; EFFORT="${3:?effort}"
 ROOT="$(cd "${4:?root}" && pwd)"; LANE="${5:?lane}"; shift 5
-case "$EFFORT" in low|medium|high) ;; xhigh) [ "$VENDOR" = agy ] || { echo "xhigh is for agy neon/hydrogen only" >&2; exit 2; } ;;
-  *) echo "effort must be low, medium or high (xhigh on agy neon/hydrogen)" >&2; exit 2 ;; esac
+case "$VENDOR:$EFFORT" in
+  *:low|*:medium|*:high|claude:xhigh|claude:max|agy:xhigh) ;;
+  *) echo "effort must be low, medium or high (also xhigh, max on claude; xhigh on agy neon/hydrogen)" >&2; exit 2 ;;
+esac
 
 case "$VENDOR" in
   claude) ;;

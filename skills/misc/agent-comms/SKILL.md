@@ -42,10 +42,25 @@ All four draw on the same `gemini-weekly` and `gemini-5h` buckets. Facts from Go
 | Gemini 4 Hydrogen (`hydrogen`) | `medium` (`xhigh` exists) | Fast, dependable coding and agent execution. Mechanical edits, running and fixing tests, scripted chores, summaries, polling, relays. | Weaker judgment on open-ended design. Use `low` for relays and polling. |
 | Orchestrator (`orch`, `orch-carbon`, `orch-argon`) | none | Neon (or Carbon, Argon) plans and hands steps to Hydrogen in one session, returning to the planner when Hydrogen gets stuck. Big jobs with many routine steps. | No effort control. Same model on both sides runs as a single agent. |
 
+### Picking a Claude model
+
+All four share the Claude account's five-hour and weekly limits, which drain roughly in step with price. Facts from Anthropic's model docs (Nov 2026); every one has a 1M context window and takes effort `low` to `max`.
+
+| Model (`claude --model`) | Price per MTok in/out | Good at | Effort | Watch out |
+| --- | --- | --- | --- | --- |
+| Fable 5.2 (`fable`) | $8 / $40 | Anthropic's most capable widely released model: the hardest reasoning and long-horizon agent work. | Start at `high`; gains above it are uneven, so `xhigh` only where it measurably helps. | Twice Opus's price, so it empties the limit about twice as fast. Single turns can run many minutes. Briefs written for older models are often too prescriptive and make it worse; give the goal and the constraints, not step lists. |
+| Opus 5.5 (`opus`) | $4 / $20 | The default: lead sessions, architecture, reviews, judgment calls, hard coding. | `high` for leads and hard work, `medium` for routine lanes. Its API default is `medium`, so name the effort. | Thinking cannot be turned off; lower the effort instead. |
+| Sonnet 5.5 (`sonnet`) | $2 / $10 | Speed with capability for everyday coding and multi-step agent lanes. | `medium` for agentic coding and tool use, `low` for chat-like work. | Half of Opus's cost; less reliable on open-ended judgment. |
+| Haiku 5.5 (`haiku`) | $0.10 / $0.50 | Cheap, fast reading, summaries, classification, relays, reading-heavy subagent work. | `low` or `medium` (its default). | Not for design decisions or tricky debugging. |
+
 ### Routing by job
 
 | Job | Harness | Model | Effort | Reason |
 | --- | --- | --- | --- | --- |
+| Lead session (the one the user talks to) | `claude` | `opus` | `high` | Best judgment per token on the user's own account; `fable` when the job is unusually hard and the limit allows. |
+| Hardest reasoning, long autonomous Claude lane | `claude` | `fable` | `high` | Most capable; costs twice Opus, so one lane at a time. |
+| Routine Claude lane, multi-step coding | `claude` | `sonnet` | `medium` | Half the cost of Opus at good quality. |
+| Cheap Claude reading or summary lane | `claude` | `haiku` | `low` | A fraction of a percent of Opus's cost. |
 | Lead coordination, architecture, hard judgment | `agy` | `gemini-4-neon` (`neon`) or `claude-opus-5-5` (`agy-opus`) | `high` | Strong rule-following and triage on Antigravity's own quota (zero Claude Code spend). |
 | Hardest long-horizon task, security or research deep dive | `agy` | `gemini-4-carbon` (`carbon`) | `high` | Largest Gemini; costs the most quota, so only when Neon is not enough. |
 | Routine lane work, multi-step coding, reviews | `agy` or `codex` | `gemini-4-neon` at `medium`, `claude-sonnet-5-5` (`agy-sonnet`), or `gpt-6.2-sol` (`sol`) | `medium` or `high` | Fast, accurate work spread over separate quotas (`gemini-weekly`, `3p-weekly`, Codex weekly). |
@@ -118,7 +133,7 @@ Every harness can send and receive through the file-based mailbox under `~/.agen
 
 ## Lead to a lane (any vendor)
 
-`scripts/run_lane.sh <vendor> <model> <effort> <root> <lane> <brief.md>` starts a lane on Claude (`claude`), Codex (`codex`) or Antigravity (`agy`), with every artifact in `<root>/work/agents/<lane>-<stamp>/`: `prompt.md`, the vendor's own `events.jsonl`, `stderr.log`, `pid.txt`, `exit.txt`, and when it ends `id.txt` and `last-message.md`. Short model names work (`opus`, `fable`, `sonnet`, `haiku` on `claude`; `astra`, `sol` on `codex`; `neon`, `carbon`, `hydrogen`, `agy-opus`, `agy-sonnet`, `orch`, `orch-carbon`, `orch-argon` on `agy`); effort is `low`, `medium` or `high`, plus `xhigh` for Neon and Hydrogen on `agy`. `--resume <id> "<msg>"` in place of the brief continues the lane from its `id.txt`. `LANE_ADD_DIRS` adds folders it may touch outside the root. The first prompt also tells the lane to keep its handoff file current (`<root>/work/agents/handoff/<lane>.md`).
+`scripts/run_lane.sh <vendor> <model> <effort> <root> <lane> <brief.md>` starts a lane on Claude (`claude`), Codex (`codex`) or Antigravity (`agy`), with every artifact in `<root>/work/agents/<lane>-<stamp>/`: `prompt.md`, the vendor's own `events.jsonl`, `stderr.log`, `pid.txt`, `exit.txt`, and when it ends `id.txt` and `last-message.md`. Short model names work (`opus`, `fable`, `sonnet`, `haiku` on `claude`; `astra`, `sol` on `codex`; `neon`, `carbon`, `hydrogen`, `agy-opus`, `agy-sonnet`, `orch`, `orch-carbon`, `orch-argon` on `agy`); effort is `low`, `medium` or `high`, plus `xhigh` and `max` on `claude` and `xhigh` for Neon and Hydrogen on `agy`. `--resume <id> "<msg>"` in place of the brief continues the lane from its `id.txt`. `LANE_ADD_DIRS` adds folders it may touch outside the root. The first prompt also tells the lane to keep its handoff file current (`<root>/work/agents/handoff/<lane>.md`).
 
 Launch it as a tracked background run, read the run folder from its first output line, then start `scripts/watch_lane.py <run dir> <label>` under the Monitor tool. It reads each vendor's stream and prints the lane's messages, real command failures (a search or listing that matched nothing is skipped), a 10-minute heartbeat, a 15-minute stall warning and the exit. For the brief, budget, and when and how to stop a lane, call the Skill tool with "agent-lanes".
 
