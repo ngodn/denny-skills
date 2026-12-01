@@ -56,12 +56,10 @@ case "$VENDOR" in
         echo "agy no longer offers $MODEL: use neon, carbon, hydrogen or orch-argon (agy models lists them)" >&2; exit 2 ;;
     esac
     case "$MODEL" in
+      *-xhigh|*-max) echo "$MODEL: use high at most" >&2; exit 2 ;;
       gemini-pro-orchestrator*) ;;  # Orchestrator ignores effort
       *-low|*-medium|*-high) ;;
       *) MODEL="$MODEL-$EFFORT" ;;
-    esac
-    case "$MODEL" in
-      *-xhigh|*-max) echo "$MODEL: use high at most" >&2; exit 2 ;;
     esac ;;
   *) echo "vendor must be claude, codex or agy" >&2; exit 2 ;;
 esac
