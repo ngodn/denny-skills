@@ -69,7 +69,7 @@ All four share the Claude account's five-hour and weekly limits, which drain rou
 | Polling, log/mailbox summaries, cheap relays | `agy` | `gemini-4-hydrogen` (`hydrogen`) | `low` | About 3.5 s per turn and the smallest share of `gemini-weekly`. |
 | Emergency `SendMessage` into unmonitored Claude session | `claude` | `haiku` | `low` | Only when the target Claude session is not watching `~/.agent-mailbox/`; spends Claude Code quota. |
 
-The old `gemini` CLI is retired for individual accounts ("IneligibleTierError ... migrate to Antigravity"); use `agy`. `agy -p` cannot log in by itself. When it waits for an authorization code or says "authentication required", leave agy out and ask the user to run `agy` once in a terminal on their desktop session. A session inside a nested compositor (lwfa) can't reach the stored login at all.
+The old `gemini` CLI is retired for individual accounts ("IneligibleTierError ... migrate to Antigravity"); use `agy`. `agy -p` cannot log in by itself. When it waits for an authorization code or says "authentication required", leave agy out and ask the user to run `agy` once in a terminal on their desktop session. A session inside a nested compositor (lwfa) can't reach the stored login at all. Over plain SSH agy also reports "authentication required" on a machine that is signed in: it sees `SSH_CONNECTION` and switches to a separate file login store. Run it through `remote.py`, which drops the SSH variables and sets the desktop session bus, or prefix `env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY`.
 
 ## Inside Orca
 

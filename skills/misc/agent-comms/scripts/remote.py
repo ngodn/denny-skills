@@ -38,6 +38,10 @@ PRELUDE = (
     'export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:'
     '$HOME/.config/orca/linux-orca-cli-shim:$HOME/.cargo/bin:$PATH"; '
     ': "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"; export XDG_RUNTIME_DIR; '
+    ': "${DBUS_SESSION_BUS_ADDRESS:=unix:path=$XDG_RUNTIME_DIR/bus}"; export DBUS_SESSION_BUS_ADDRESS; '
+    # agy keeps a separate, usually empty login store when it sees SSH; drop the markers so it
+    # uses the desktop keyring login like a local run.
+    'unset SSH_CONNECTION SSH_CLIENT SSH_TTY; '
     'if [ -z "$HYPRLAND_INSTANCE_SIGNATURE" ]; then _s=$(ls -t "$XDG_RUNTIME_DIR/hypr" 2>/dev/null | head -1); '
     '[ -n "$_s" ] && export HYPRLAND_INSTANCE_SIGNATURE="$_s"; fi; '
     'for _d in "$HOME/.claude/skills" "$HOME/.agents/skills" "$HOME/.codex/skills"; do '
