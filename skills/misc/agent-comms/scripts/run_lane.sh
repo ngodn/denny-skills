@@ -17,13 +17,14 @@
 #   model   a full model id, or a short name:
 #             claude  opus (Opus 5.5), fable (Fable 5.2), sonnet, haiku (the CLI's own aliases)
 #             codex   astra = gpt-6.2-astra, sol = gpt-6.2-sol
-#             agy     argon = gemini-4-argon, flash = gemini-3.8-flash,
-#                     agy-opus = claude-opus-5-5, agy-sonnet = claude-sonnet-5-5,
-#                     gpt-oss = gpt-oss-120b-medium
-#                     (agy ids carry the effort: gemini-4-argon-high; passing both a
-#                     suffixed id and a differing --effort errors, and gpt-oss-120b only
-#                     supports medium)
-#   effort  low | medium | high
+#             agy     neon = gemini-4-neon (the default), carbon = gemini-4-carbon,
+#                     hydrogen = gemini-4-hydrogen, agy-opus = claude-opus-5-5,
+#                     agy-sonnet = claude-sonnet-5-5, orch = Orchestrator (Neon plans,
+#                     Hydrogen executes), orch-carbon, orch-argon
+#                     (agy ids carry the effort: gemini-4-neon-high. Carbon and the Claude
+#                     models stop at high; Orchestrator takes no effort. argon, flash and
+#                     gpt-oss are gone from agy.)
+#   effort  low | medium | high, and xhigh on agy neon and hydrogen
 #   id      the session/thread/conversation id from the earlier run's id.txt
 #
 # Run folder: <root>/work/agents/<lane>-<stamp>/ with prompt.md, events.jsonl (the vendor's own
@@ -35,7 +36,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ORCA="${LANE_ORCA:-}"; if [ "${1:-}" = "--orca" ]; then ORCA=1; shift; fi
 VENDOR="${1:?vendor}"; MODEL="${2:?model}"; EFFORT="${3:?effort}"
 ROOT="$(cd "${4:?root}" && pwd)"; LANE="${5:?lane}"; shift 5
-case "$EFFORT" in low|medium|high) ;; *) echo "effort must be low, medium or high" >&2; exit 2 ;; esac
+case "$EFFORT" in low|medium|high) ;; xhigh) [ "$VENDOR" = agy ] || { echo "xhigh is for agy neon/hydrogen only" >&2; exit 2; } ;;
+  *) echo "effort must be low, medium or high (xhigh on agy neon/hydrogen)" >&2; exit 2 ;; esac
 
 case "$VENDOR" in
   claude) ;;
@@ -43,13 +45,25 @@ case "$VENDOR" in
     case "$MODEL" in astra) MODEL=gpt-6.2-astra ;; sol) MODEL=gpt-6.2-sol ;; esac ;;
   agy)
     case "$MODEL" in
-      argon) MODEL=gemini-4-argon ;;
-      flash) MODEL=gemini-3.8-flash ;;
+      neon) MODEL=gemini-4-neon ;;
+      carbon) MODEL=gemini-4-carbon ;;
+      hydrogen) MODEL=gemini-4-hydrogen ;;
       agy-opus|opus) MODEL=claude-opus-5-5 ;;
       agy-sonnet|sonnet) MODEL=claude-sonnet-5-5 ;;
-      gpt-oss|gpt-oss-120b|gpt-oss-120b-*) MODEL=gpt-oss-120b-medium; EFFORT=medium ;;
+      orch|orchestrator|orch-neon) MODEL=gemini-pro-orchestrator-neon ;;
+      orch-carbon) MODEL=gemini-pro-orchestrator ;;
+      orch-argon) MODEL=gemini-pro-orchestrator-argon ;;
+      argon|gemini-4-argon*|flash|gemini-3*|gpt-oss*)
+        echo "agy no longer offers $MODEL: use neon, carbon, hydrogen or orch-argon (agy models lists them)" >&2; exit 2 ;;
     esac
-    case "$MODEL" in *-low|*-medium|*-high) ;; *) MODEL="$MODEL-$EFFORT" ;; esac ;;
+    case "$MODEL" in
+      gemini-pro-orchestrator*) ;;  # Orchestrator ignores effort
+      *-low|*-medium|*-high|*-xhigh) ;;
+      *) MODEL="$MODEL-$EFFORT" ;;
+    esac
+    case "$MODEL" in
+      gemini-4-carbon-xhigh|claude-*-xhigh) echo "$MODEL: Carbon and Claude on agy stop at high" >&2; exit 2 ;;
+    esac ;;
   *) echo "vendor must be claude, codex or agy" >&2; exit 2 ;;
 esac
 

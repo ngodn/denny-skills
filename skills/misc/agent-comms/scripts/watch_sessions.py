@@ -49,9 +49,21 @@ def own_session_pid():
 
 ME = own_session_pid()
 
+def claude_dirs():
+    # ~/.claude plus claude-profiles accounts (~/development/claude-profiles)
+    dirs = [os.path.expanduser("~/.claude")]
+    try:
+        cfg = json.load(open(os.path.expanduser("~/.config/claude-profiles/config.json")))
+        dirs += [os.path.expanduser(p["dir"]) for p in cfg.get("profiles", {}).values()
+                 if p.get("dir") and not p.get("primary")]
+    except Exception:
+        pass
+    return dirs
+
 def transcript(d):
     proj = d.get("cwd", "").replace("/", "-").replace(".", "-")
-    return os.path.expanduser(f"~/.claude/projects/{proj}/{d.get('sessionId')}.jsonl")
+    paths = [f"{c}/projects/{proj}/{d.get('sessionId')}.jsonl" for c in claude_dirs()]
+    return next((p for p in paths if os.path.exists(p)), paths[0])
 st = {}  # pid -> {name, file, pos, status, last_text}
 
 def clip(s, n=700):

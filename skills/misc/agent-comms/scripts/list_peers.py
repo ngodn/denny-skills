@@ -20,6 +20,40 @@ import time
 from urllib.parse import unquote, urlparse
 
 HOME = os.path.expanduser("~")
+
+
+def claude_profiles():
+    """{name: config dir} for ~/.claude plus claude-profiles accounts (~/development/claude-profiles)."""
+    out = {"personal": os.path.join(HOME, ".claude")}
+    try:
+        cfg = json.load(open(os.path.join(HOME, ".config", "claude-profiles", "config.json")))
+        for name, p in cfg.get("profiles", {}).items():
+            d = os.path.expanduser(p.get("dir", ""))
+            if p.get("primary"):
+                out = {name: d, **{k: v for k, v in out.items() if k != "personal"}}
+            elif d:
+                out[name] = d
+    except Exception:
+        pass
+    return out
+
+
+def claude_account_of(pid):
+    """Which claude-profiles account a live claude runs on, from its environment."""
+    try:
+        env = open(f"/proc/{pid}/environ", "rb").read().split(b"\0")
+    except Exception:
+        return None
+    vals = dict(kv.split(b"=", 1) for kv in env if b"=" in kv)
+    if b"CCP_ACTIVE" in vals:
+        return vals[b"CCP_ACTIVE"].decode()
+    cfgdir = vals.get(b"CLAUDE_CONFIG_DIR", b"").decode()
+    if not cfgdir:
+        return next(iter(claude_profiles()))
+    for name, d in claude_profiles().items():
+        if os.path.realpath(d) == os.path.realpath(cfgdir):
+            return name
+    return cfgdir
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 IDLE_HELPERS = (
     "mcp-for-blender",
@@ -70,7 +104,8 @@ def busy_descendants(pid):
 
 def claude_transcript_path(cwd, session_id):
     proj = cwd.replace("/", "-").replace(".", "-")
-    return os.path.join(HOME, ".claude", "projects", proj, f"{session_id}.jsonl")
+    paths = [os.path.join(d, "projects", proj, f"{session_id}.jsonl") for d in claude_profiles().values()]
+    return next((p for p in paths if os.path.exists(p)), paths[0])
 
 
 def claude_meta_from_transcript(tr_path):
@@ -131,6 +166,7 @@ def list_claude_sessions(recent=0):
             "id": sid,
             "address": name,
             "pid": pid,
+            "account": claude_account_of(pid),
             "model": model or "default",
             "status": status,
             "cwd": cwd,
@@ -138,8 +174,11 @@ def list_claude_sessions(recent=0):
             "live": True,
         })
     if recent > 0:
-        proj_glob = os.path.join(HOME, ".claude", "projects", "*", "*.jsonl")
-        files = sorted(glob.glob(proj_glob), key=os.path.getmtime, reverse=True)
+        found = {}
+        for d in claude_profiles().values():
+            for f in glob.glob(os.path.join(d, "projects", "*", "*.jsonl")):
+                found.setdefault(os.path.realpath(f), f)
+        files = sorted(found.values(), key=os.path.getmtime, reverse=True)
         added = 0
         for tr in files:
             if added >= recent:
@@ -371,6 +410,14 @@ def parse_workspace_uris(raw_uris):
     return ""
 
 
+def agy_label_to_id(name, paren):
+    """("Gemini 4 Neon", "High") -> gemini-4-neon-high; ("Orchestrator", "Neon") -> its id."""
+    if name == "Orchestrator":
+        return {"neon": "gemini-pro-orchestrator-neon", "argon": "gemini-pro-orchestrator-argon"}.get(
+            paren.lower(), "gemini-pro-orchestrator")
+    return f"{name.lower().replace(' ', '-').replace('.', '-')}-{paren.lower()}"
+
+
 def agy_model_for_conv(app_dir, cid, pid=None):
     # 1. Check command line flags if process is live
     if pid:
@@ -407,6 +454,11 @@ def agy_model_for_conv(app_dir, cid, pid=None):
             row = conn.execute("SELECT data FROM gen_metadata ORDER BY idx DESC LIMIT 1").fetchone()
             conn.close()
             if row and isinstance(row[0], bytes):
+                # The selected model's label ("Gemini 4 Neon (High)") is reliable; bare ids in
+                # the blob also include helper models (title summarizer, tool catalogs).
+                m = re.search(rb"(Gemini 4 [A-Za-z]+|Claude (?:Opus|Sonnet) [0-9.]+|Orchestrator) \(([A-Za-z]+)\)", row[0])
+                if m:
+                    return agy_label_to_id(m.group(1).decode(), m.group(2).decode())
                 m = re.search(rb"(gemini-[a-z0-9.-]+|claude-[a-z0-9.-]+|gpt-oss-[a-z0-9.-]+)", row[0])
                 if m:
                     return m.group(1).decode("utf-8", "replace")
@@ -531,15 +583,19 @@ def list_agy_sessions(recent=0):
 
 def read_quotas():
     quotas = {}
-    # 1. Claude Code cachedUsageUtilization in ~/.claude.json
-    cc_file = os.path.join(HOME, ".claude.json")
-    if os.path.exists(cc_file):
+    # 1. Claude Code cachedUsageUtilization in ~/.claude.json, plus one
+    #    "claude:<account>" entry per claude-profiles account
+    for i, (pname, pdir) in enumerate(claude_profiles().items()):
+        cc_file = os.path.join(HOME, ".claude.json") if i == 0 else os.path.join(pdir, ".claude.json")
+        qkey = "claude" if i == 0 else f"claude:{pname}"
+        if not os.path.exists(cc_file):
+            continue
         try:
             d = json.load(open(cc_file)).get("cachedUsageUtilization", {})
             u = d.get("utilization", {})
             fh = u.get("five_hour") or {}
             sd = u.get("seven_day") or {}
-            quotas["claude"] = {
+            quotas[qkey] = {
                 "five_hour_used_pct": fh.get("utilization"),
                 "five_hour_remaining_pct": (100 - fh["utilization"]) if fh.get("utilization") is not None else None,
                 "seven_day_used_pct": sd.get("utilization"),
@@ -547,7 +603,7 @@ def read_quotas():
                 "seven_day_resets_at": sd.get("resets_at"),
             }
         except Exception as e:
-            quotas["claude"] = {"error": str(e)}
+            quotas[qkey] = {"error": str(e)}
 
     # 2. Codex rate_limits in latest rollout
     rollout_glob = os.path.join(HOME, ".codex", "sessions", "*", "*", "*", "rollout-*.jsonl")

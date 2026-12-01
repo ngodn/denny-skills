@@ -13,28 +13,45 @@ Every launch runs without approval prompts, since a headless agent cannot answer
 | --- | --- | --- | --- | --- | --- |
 | Claude Code | `claude -p` (prompt on stdin) | `--dangerously-skip-permissions` | `--model opus` (Opus 5.5), `fable` (Fable 5.2), `sonnet`, `haiku`, or a full id | `--effort low\|medium\|high` | `--resume <session-id>` |
 | Codex | `codex exec -` (prompt on stdin) | `--dangerously-bypass-approvals-and-sandbox` | `-m gpt-6.2-astra`, `gpt-6.2-sol` | `-c model_reasoning_effort=low\|medium\|high` | `codex exec resume <thread-id> "<msg>"` |
-| Antigravity | `agy -p "<prompt>"` | `--dangerously-skip-permissions` | `--model gemini-4-argon-high`, `gemini-3.8-flash-low`, `claude-opus-5-5-high`, `claude-sonnet-5-5-low`, `gpt-oss-120b-medium` | in the model id (or `--effort low\|medium\|high` with a base id) | `--conversation <id>` |
+| Antigravity | `agy -p "<prompt>"` | `--dangerously-skip-permissions` | `--model gemini-4-neon-high` (default), `gemini-4-carbon-medium`, `gemini-4-hydrogen-medium`, `claude-opus-5-5-high`, `claude-sonnet-5-5-medium`, `gemini-pro-orchestrator-neon` | in the model id (or `--effort low\|medium\|high\|xhigh` with a base id) | `--conversation <id>` (or `-r`) |
 
 **Harness versus model:** the harness decides the tools, the address, the inbox and the quota bucket; the model decides how well it thinks. Claude Opus 5.5 (`claude-opus-5-5-*`) or Sonnet 5.5 (`claude-sonnet-5-5-*`) running inside `agy` is an `agy` agent with `agy`'s tools and an `agy` conversation id, not Claude Code's `SendMessage` or `Monitor`. It draws on Antigravity's `Claude and GPT models` quota (`3p-weekly`, `3p-5h`), never on the user's Claude Code limit. Address every agent by `harness:id` and treat the model as metadata.
 
-Give `claude -p` its prompt on stdin: `--add-dir` takes several folders and swallows a trailing prompt argument, and with stdin left open it waits 3 s for input. In `agy`, do not pass both a suffixed model id and a differing `--effort` flag (`agy` exits 1 on a conflict); `xhigh` and `max` are unsupported on current `agy` models, and `gpt-oss-120b` only supports `medium`.
+Give `claude -p` its prompt on stdin: `--add-dir` takes several folders and swallows a trailing prompt argument, and with stdin left open it waits 3 s for input. In `agy`, do not pass both a suffixed model id and a differing `--effort` flag (`agy` exits 1 on a conflict). `xhigh` exists only on Neon and Hydrogen; Carbon and the Claude models stop at `high`, and Orchestrator takes no effort at all. `agy models` prints the current ids. Argon (standalone), Gemini 3.8 Flash and `gpt-oss-120b` are gone for Pro and Ultra accounts; `run_lane.sh` and `agy_bridge.py` refuse them with the replacement.
 
 ## List peers and quotas (all harnesses)
 
 `scripts/list_peers.py [--quota] [--recent N] [--json]` lists every live session across Claude Code (`~/.claude/sessions/*.json`), Codex (`~/.codex/sessions/`), and Antigravity (`~/.gemini/antigravity*/presence/*.lock` plus `conversation_summaries.db`) with its harness, status (`busy`, `idle`, `waiting`), PID, model, id/address, title and `cwd`.
 
+Claude sessions can run on different Claude accounts through claude-profiles (`ccp status`, repo `~/development/claude-profiles`). Each Claude peer in `list_peers.py` carries an `account` field, `--quota` adds a `claude:<account>` entry per extra account, and transcripts of a non-primary account live under its folder (`~/.claude-profiles/<name>/projects/`) unless the folder is shared.
+
 With `--quota`, it also reads remaining quota per harness so a coordinator can route by budget:
 
-- **Antigravity (`agy`):** `agy -p /usage --output-format json` (zero model tokens; reports `gemini-weekly`, `gemini-5h`, `3p-weekly`, `3p-5h`).
+- **Antigravity (`agy`):** `agy -p /usage --output-format json` (zero model tokens; reports `gemini-weekly`, `gemini-5h` shared by every Gemini 4 model and Orchestrator, and `3p-weekly`, `3p-5h` for Claude on agy). Quota is spent in proportion to token cost, so Hydrogen lasts longest and Carbon runs out fastest.
 - **Codex (`codex`):** latest `rate_limits.primary` in `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`.
 - **Claude Code (`claude`):** `cachedUsageUtilization.utilization` in `~/.claude.json` (`five_hour`, `seven_day`).
 
+### Picking an Antigravity model
+
+All four draw on the same `gemini-weekly` and `gemini-5h` buckets. Facts from Google's model page and launch posts (Nov 2026, agy 1.5.20):
+
+| Model (`run_lane.sh` name) | Default effort | Good at | Watch out |
+| --- | --- | --- | --- |
+| Gemini 4 Neon (`neon`) | `high` (`xhigh` exists) | The everyday default. Repo-level edits, debugging, refactoring, secure code, grounded analysis, STEM. Lowest fabrication rate Google has measured in Antigravity; top of the Artificial Analysis coding-agent index; about 32% cheaper per task than Carbon at `high`. 512K context. | None special; drop to `medium` for routine edits. |
+| Gemini 4 Carbon (`carbon`) | `medium` (max `high`) | The largest model. Long-horizon engineering, hard multi-step knowledge work, research, security work. Leads CursorBench 4.0. | Uses the most tokens and so the most quota; no `xhigh`. Use it when Neon fails or the task is long and hard. |
+| Gemini 4 Hydrogen (`hydrogen`) | `medium` (`xhigh` exists) | Fast, dependable coding and agent execution. Mechanical edits, running and fixing tests, scripted chores, summaries, polling, relays. | Weaker judgment on open-ended design. Use `low` for relays and polling. |
+| Orchestrator (`orch`, `orch-carbon`, `orch-argon`) | none | Neon (or Carbon, Argon) plans and hands steps to Hydrogen in one session, returning to the planner when Hydrogen gets stuck. Big jobs with many routine steps. | No effort control. Same model on both sides runs as a single agent. |
+
+### Routing by job
+
 | Job | Harness | Model | Effort | Reason |
 | --- | --- | --- | --- | --- |
-| Lead coordination, architecture, hard judgment | `agy` | `claude-opus-5-5` (`agy-opus`) or `gemini-4-argon` (`argon`) | `high` | Strongest rule adherence and triage on Antigravity's own quota (zero Claude Code spend). |
-| Routine lane work, multi-step coding, reviews | `agy` or `codex` | `claude-sonnet-5-5` (`agy-sonnet`), `gemini-4-argon`, or `gpt-6.2-sol` (`sol`) | `medium` or `high` | Fast, accurate implementation across independent quota pools (`3p-weekly`, `gemini-weekly`, Codex weekly). |
+| Lead coordination, architecture, hard judgment | `agy` | `gemini-4-neon` (`neon`) or `claude-opus-5-5` (`agy-opus`) | `high` | Strong rule-following and triage on Antigravity's own quota (zero Claude Code spend). |
+| Hardest long-horizon task, security or research deep dive | `agy` | `gemini-4-carbon` (`carbon`) | `high` | Largest Gemini; costs the most quota, so only when Neon is not enough. |
+| Routine lane work, multi-step coding, reviews | `agy` or `codex` | `gemini-4-neon` at `medium`, `claude-sonnet-5-5` (`agy-sonnet`), or `gpt-6.2-sol` (`sol`) | `medium` or `high` | Fast, accurate work spread over separate quotas (`gemini-weekly`, `3p-weekly`, Codex weekly). |
+| Large job with many routine steps | `agy` | Orchestrator (`orch`) | none | Neon plans, Hydrogen does the steps cheaply. |
 | Heavy autonomous code/build lane | `codex` | `gpt-6.2-astra` (`astra`) or `gpt-6.2-sol` (`sol`) | `high` | Deep tool loops on the Codex pro budget. |
-| Polling, log/mailbox summaries, cheap relays | `agy` | `gemini-3.8-flash` (`flash`) | `low` | ~3.5 s per turn and ~0.0015% of `gemini-weekly` per call; `gpt-oss-120b-medium` misjudged GPU priority rules in testing. |
+| Polling, log/mailbox summaries, cheap relays | `agy` | `gemini-4-hydrogen` (`hydrogen`) | `low` | About 3.5 s per turn and the smallest share of `gemini-weekly`. |
 | Emergency `SendMessage` into unmonitored Claude session | `claude` | `haiku` | `low` | Only when the target Claude session is not watching `~/.agent-mailbox/`; spends Claude Code quota. |
 
 The old `gemini` CLI is retired for individual accounts ("IneligibleTierError ... migrate to Antigravity"); use `agy`. `agy -p` cannot log in by itself. When it waits for an authorization code or says "authentication required", leave agy out and ask the user to run `agy` once in a terminal on their desktop session. A session inside a nested compositor (lwfa) can't reach the stored login at all.
@@ -95,13 +112,13 @@ Every harness can send and receive through the file-based mailbox under `~/.agen
 - **Deliver (`--deliver` and `scripts/agy_bridge.py`):**
   - **To a live interactive `agy` session** (`~/.gemini/antigravity*/presence/<id>.lock` held): `agy_bridge.py deliver` leaves the message in `~/.agent-mailbox/<id>/` so the session's `mail.py watch --once` task wakes it. Never run a second `agy -p --conversation <id>` while a live process holds that conversation's lock, or their in-memory SQLite step indices will collide.
   - **To an idle `agy` conversation on disk:** `agy_bridge.py deliver <id>` resumes it headlessly with `agy -p "<formatted mail>" --conversation <id> --model <model> --dangerously-skip-permissions --output-format json`.
-  - **To a long-lived `agy` inbox daemon:** `scripts/agy_bridge.py daemon start <name> --model gemini-3.8-flash-low --cwd <dir>` keeps `agy -p="" --input-format stream-json --output-format stream-json` alive on a pipe (`feed.jsonl`), running a turn for each `{"event":"user","message":{"content":"..."}}` line that `agy_bridge.py deliver <name>` appends.
+  - **To a long-lived `agy` inbox daemon:** `scripts/agy_bridge.py daemon start <name> --model hydrogen-low --cwd <dir>` (no `--model` means Neon high) keeps `agy -p="" --input-format stream-json --output-format stream-json` alive on a pipe (`feed.jsonl`), running a turn for each `{"event":"user","message":{"content":"..."}}` line that `agy_bridge.py deliver <name>` appends.
   - **To Codex:** `--deliver` queues the message with `codex queue --thread <id> --message ...` (add `--resume` to also run `codex exec resume <id>`).
   - **To Claude Code:** default `--deliver` uses the zero-token mailbox; add `--claude-relay` only when an unmonitored Claude session must be interrupted via `SendMessage` (spends one `haiku --effort low` turn and embeds a `mail.py send` return address so replies never bounce).
 
 ## Lead to a lane (any vendor)
 
-`scripts/run_lane.sh <vendor> <model> <effort> <root> <lane> <brief.md>` starts a lane on Claude (`claude`), Codex (`codex`) or Antigravity (`agy`), with every artifact in `<root>/work/agents/<lane>-<stamp>/`: `prompt.md`, the vendor's own `events.jsonl`, `stderr.log`, `pid.txt`, `exit.txt`, and when it ends `id.txt` and `last-message.md`. Short model names work (`opus`, `fable`, `sonnet`, `haiku` on `claude`; `astra`, `sol` on `codex`; `argon`, `flash`, `agy-opus`, `agy-sonnet`, `gpt-oss` on `agy`); effort is `low`, `medium` or `high`. `--resume <id> "<msg>"` in place of the brief continues the lane from its `id.txt`. `LANE_ADD_DIRS` adds folders it may touch outside the root. The first prompt also tells the lane to keep its handoff file current (`<root>/work/agents/handoff/<lane>.md`).
+`scripts/run_lane.sh <vendor> <model> <effort> <root> <lane> <brief.md>` starts a lane on Claude (`claude`), Codex (`codex`) or Antigravity (`agy`), with every artifact in `<root>/work/agents/<lane>-<stamp>/`: `prompt.md`, the vendor's own `events.jsonl`, `stderr.log`, `pid.txt`, `exit.txt`, and when it ends `id.txt` and `last-message.md`. Short model names work (`opus`, `fable`, `sonnet`, `haiku` on `claude`; `astra`, `sol` on `codex`; `neon`, `carbon`, `hydrogen`, `agy-opus`, `agy-sonnet`, `orch`, `orch-carbon`, `orch-argon` on `agy`); effort is `low`, `medium` or `high`, plus `xhigh` for Neon and Hydrogen on `agy`. `--resume <id> "<msg>"` in place of the brief continues the lane from its `id.txt`. `LANE_ADD_DIRS` adds folders it may touch outside the root. The first prompt also tells the lane to keep its handoff file current (`<root>/work/agents/handoff/<lane>.md`).
 
 Launch it as a tracked background run, read the run folder from its first output line, then start `scripts/watch_lane.py <run dir> <label>` under the Monitor tool. It reads each vendor's stream and prints the lane's messages, real command failures (a search or listing that matched nothing is skipped), a 10-minute heartbeat, a 15-minute stall warning and the exit. For the brief, budget, and when and how to stop a lane, call the Skill tool with "agent-lanes".
 

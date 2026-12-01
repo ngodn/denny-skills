@@ -28,50 +28,96 @@ import mail  # noqa: E402
 HOME = os.path.expanduser("~")
 MAIL_PY = os.path.join(SCRIPT_DIR, "mail.py")
 
-MODEL_SHORT = {
-    "argon": "gemini-4-argon-high",
-    "argon-low": "gemini-4-argon-low",
-    "argon-medium": "gemini-4-argon-medium",
-    "argon-high": "gemini-4-argon-high",
-    "flash": "gemini-3.8-flash-low",
-    "flash-low": "gemini-3.8-flash-low",
-    "flash-medium": "gemini-3.8-flash-medium",
-    "flash-high": "gemini-3.8-flash-high",
-    "agy-opus": "claude-opus-5-5-high",
-    "agy-opus-low": "claude-opus-5-5-low",
-    "agy-opus-medium": "claude-opus-5-5-medium",
-    "agy-opus-high": "claude-opus-5-5-high",
-    "agy-sonnet": "claude-sonnet-5-5-low",
-    "agy-sonnet-low": "claude-sonnet-5-5-low",
-    "agy-sonnet-medium": "claude-sonnet-5-5-medium",
-    "agy-sonnet-high": "claude-sonnet-5-5-high",
-    "gpt-oss": "gpt-oss-120b-medium",
-    "gpt-oss-120b": "gpt-oss-120b-medium",
+# Antigravity model ids as `agy models` lists them (agy 1.5.20). The effort is part of the id.
+# Defaults when no effort is given: Neon high, Carbon medium, Hydrogen medium.
+AGY_DEFAULT_MODEL = "gemini-4-neon-high"
+AGY_BASES = {
+    # base id: (label in cli.log, default effort, efforts agy accepts)
+    "gemini-4-neon": ("gemini 4 neon", "high", ("low", "medium", "high", "xhigh")),
+    "gemini-4-carbon": ("gemini 4 carbon", "medium", ("low", "medium", "high")),
+    "gemini-4-hydrogen": ("gemini 4 hydrogen", "medium", ("low", "medium", "high", "xhigh")),
+    "claude-opus-5-5": ("claude opus 5.5", "high", ("low", "medium", "high")),
+    "claude-sonnet-5-5": ("claude sonnet 5.5", "medium", ("low", "medium", "high")),
+}
+AGY_ALIASES = {
+    "neon": "gemini-4-neon",
+    "carbon": "gemini-4-carbon",
+    "hydrogen": "gemini-4-hydrogen",
+    "agy-opus": "claude-opus-5-5",
+    "agy-sonnet": "claude-sonnet-5-5",
+}
+# Orchestrator: a planner model hands steps to Hydrogen. Takes no effort.
+AGY_ORCHESTRATORS = {
+    "orchestrator": "gemini-pro-orchestrator-neon",
+    "orch": "gemini-pro-orchestrator-neon",
+    "orch-neon": "gemini-pro-orchestrator-neon",
+    "orch-carbon": "gemini-pro-orchestrator",
+    "orch-argon": "gemini-pro-orchestrator-argon",
+}
+# Gone from agy for Pro/Ultra accounts: (id prefix, what to use instead).
+AGY_RETIRED = {
+    "argon": ("gemini-4-argon", "orch-argon (Argon is only an Orchestrator planner now) or carbon"),
+    "flash": ("gemini-3.8-flash", "hydrogen-low"),
+    "gpt-oss": ("gpt-oss-120b", "hydrogen-low"),
 }
 
+MODEL_SHORT = dict(AGY_ORCHESTRATORS)
+for _alias, _base in AGY_ALIASES.items():
+    MODEL_SHORT[_alias] = f"{_base}-{AGY_BASES[_base][1]}"
+    for _eff in AGY_BASES[_base][2]:
+        MODEL_SHORT[f"{_alias}-{_eff}"] = f"{_base}-{_eff}"
 
-def normalize_agy_model(m):
+
+def _retired(m):
+    for short, (prefix, instead) in AGY_RETIRED.items():
+        if m == short or m.startswith(short + "-") or m.startswith(prefix):
+            return instead
+    return None
+
+
+def normalize_agy_model(m, strict=True):
+    """Short name, id or cli.log label -> an id `agy --model` takes.
+
+    strict=False (resuming a conversation that ran on a model agy has since
+    dropped) falls back to the default instead of exiting.
+    """
     if not m or m == "unknown":
-        return "gemini-3.8-flash-low"
+        return AGY_DEFAULT_MODEL
     if m in MODEL_SHORT:
         return MODEL_SHORT[m]
-    # Map human labels from cli.log back to model ids
+    if m in AGY_ORCHESTRATORS.values():
+        return m
+    hint = _retired(m)
+    if hint:
+        if not strict:
+            print(f"agy_bridge: {m} is gone from agy, using {AGY_DEFAULT_MODEL}", file=sys.stderr)
+            return AGY_DEFAULT_MODEL
+        raise SystemExit(f"agy_bridge: model {m!r} is not offered by agy any more; use {hint}")
     low = m.lower()
-    for base, label in (
-        ("gemini-4-argon", "gemini 4 argon"),
-        ("gemini-3.8-flash", "gemini 3.8 flash"),
-        ("claude-opus-5-5", "claude opus 5.5"),
-        ("claude-sonnet-5-5", "claude sonnet 5.5"),
-        ("gpt-oss-120b", "gpt-oss 120b"),
-    ):
+    if low.startswith("orchestrator"):  # "Orchestrator (Neon)" from cli.log
+        for name, mid in (("neon", "gemini-pro-orchestrator-neon"), ("argon", "gemini-pro-orchestrator-argon")):
+            if name in low:
+                return mid
+        return "gemini-pro-orchestrator"
+    # Map a bare base id or a human label from cli.log back to a model id
+    for base, (label, default, efforts) in AGY_BASES.items():
         if label in low or m == base:
-            if base == "gpt-oss-120b":
-                return "gpt-oss-120b-medium"
-            for eff in ("low", "medium", "high"):
+            for eff in sorted(efforts, key=len, reverse=True):
                 if f"({eff})" in low:
                     return f"{base}-{eff}"
-            return f"{base}-low"
+            return f"{base}-{default}"
     return m
+
+
+def with_effort(model, effort):
+    """Swap the effort in a suffixed agy id. Orchestrators take none; unsupported levels exit."""
+    if not effort or model in AGY_ORCHESTRATORS.values():
+        return model
+    base = re.sub(r"-(low|medium|high|xhigh)$", "", model)
+    efforts = AGY_BASES.get(base, (None, None, ("low", "medium", "high")))[2]
+    if effort not in efforts:
+        raise SystemExit(f"agy_bridge: {base} takes effort {', '.join(efforts)}, not {effort}")
+    return f"{base}-{effort}"
 
 
 def find_live_lock_holder(cid):
@@ -200,14 +246,16 @@ def cmd_deliver(args):
     if not files:
         print(json.dumps({"mode": "headless-resume", "note": "no unread messages"}))
         return
+    # Pick the model before marking anything read, so a bad --model loses no mail.
+    app_dir = os.path.join(HOME, ".gemini", "antigravity-cli")
+    model = (normalize_agy_model(model_override) if model_override
+             else normalize_agy_model(list_peers.agy_model_for_conv(app_dir, target_sid), strict=False))
     msgs = []
     for f in files:
         msgs.append(mail.parse_message_file(f))
         mail.mark_read(f)
     prompt = format_delivery_prompt(msgs)
 
-    app_dir = os.path.join(HOME, ".gemini", "antigravity-cli")
-    model = normalize_agy_model(model_override or list_peers.agy_model_for_conv(app_dir, target_sid))
     _, cwd, _, _ = list_peers.agy_summary_for_conv(app_dir, target_sid)
     run_cwd = cwd if (cwd and os.path.isdir(cwd)) else HOME
 
@@ -289,7 +337,7 @@ def cmd_daemon(args):
         return
 
     if action == "start":
-        model = "gemini-3.8-flash-low"
+        model = AGY_DEFAULT_MODEL
         effort_override = None
         cwd = os.getcwd()
         conv_id = None
@@ -306,9 +354,7 @@ def cmd_daemon(args):
                 conv_id = rest[i + 1]; i += 2
             else:
                 i += 1
-        if effort_override in ("low", "medium", "high") and not model.startswith("gpt-oss-120b"):
-            base_m = re.sub(r"-(low|medium|high)$", "", model)
-            model = f"{base_m}-{effort_override}"
+        model = with_effort(model, effort_override)
 
         os.makedirs(box_dir, exist_ok=True)
         # Ensure the shared OAuth token is fresh via the ~/.local/bin/agy lock wrapper
