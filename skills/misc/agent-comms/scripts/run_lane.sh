@@ -22,9 +22,9 @@
 #                     agy-sonnet = claude-sonnet-5-5, orch = Orchestrator (Neon plans,
 #                     Hydrogen executes), orch-carbon, orch-argon
 #                     (agy ids carry the effort: gemini-4-neon-high. Carbon and the Claude
-#                     models stop at high; Orchestrator takes no effort. argon, flash and
+#                     models stop at high, and we never go above high; Orchestrator takes no effort. argon, flash and
 #                     gpt-oss are gone from agy.)
-#   effort  low | medium | high; also xhigh, max on claude; xhigh on agy neon and hydrogen
+#   effort  low | medium | high (high is the ceiling we use)
 #   id      the session/thread/conversation id from the earlier run's id.txt
 #
 # Run folder: <root>/work/agents/<lane>-<stamp>/ with prompt.md, events.jsonl (the vendor's own
@@ -36,10 +36,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ORCA="${LANE_ORCA:-}"; if [ "${1:-}" = "--orca" ]; then ORCA=1; shift; fi
 VENDOR="${1:?vendor}"; MODEL="${2:?model}"; EFFORT="${3:?effort}"
 ROOT="$(cd "${4:?root}" && pwd)"; LANE="${5:?lane}"; shift 5
-case "$VENDOR:$EFFORT" in
-  *:low|*:medium|*:high|claude:xhigh|claude:max|agy:xhigh) ;;
-  *) echo "effort must be low, medium or high (also xhigh, max on claude; xhigh on agy neon/hydrogen)" >&2; exit 2 ;;
-esac
+case "$EFFORT" in low|medium|high) ;; *) echo "effort must be low, medium or high" >&2; exit 2 ;; esac
 
 case "$VENDOR" in
   claude) ;;
@@ -60,11 +57,11 @@ case "$VENDOR" in
     esac
     case "$MODEL" in
       gemini-pro-orchestrator*) ;;  # Orchestrator ignores effort
-      *-low|*-medium|*-high|*-xhigh) ;;
+      *-low|*-medium|*-high) ;;
       *) MODEL="$MODEL-$EFFORT" ;;
     esac
     case "$MODEL" in
-      gemini-4-carbon-xhigh|claude-*-xhigh) echo "$MODEL: Carbon and Claude on agy stop at high" >&2; exit 2 ;;
+      *-xhigh|*-max) echo "$MODEL: use high at most" >&2; exit 2 ;;
     esac ;;
   *) echo "vendor must be claude, codex or agy" >&2; exit 2 ;;
 esac

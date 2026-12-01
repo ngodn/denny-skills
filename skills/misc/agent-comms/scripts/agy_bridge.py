@@ -29,13 +29,13 @@ HOME = os.path.expanduser("~")
 MAIL_PY = os.path.join(SCRIPT_DIR, "mail.py")
 
 # Antigravity model ids as `agy models` lists them (agy 1.5.20). The effort is part of the id.
-# Defaults when no effort is given: Neon high, Carbon medium, Hydrogen medium.
+# Defaults when no effort is given: Neon high, Carbon medium, Hydrogen medium. We never go above high.
 AGY_DEFAULT_MODEL = "gemini-4-neon-high"
 AGY_BASES = {
     # base id: (label in cli.log, default effort, efforts agy accepts)
-    "gemini-4-neon": ("gemini 4 neon", "high", ("low", "medium", "high", "xhigh")),
+    "gemini-4-neon": ("gemini 4 neon", "high", ("low", "medium", "high")),
     "gemini-4-carbon": ("gemini 4 carbon", "medium", ("low", "medium", "high")),
-    "gemini-4-hydrogen": ("gemini 4 hydrogen", "medium", ("low", "medium", "high", "xhigh")),
+    "gemini-4-hydrogen": ("gemini 4 hydrogen", "medium", ("low", "medium", "high")),
     "claude-opus-5-5": ("claude opus 5.5", "high", ("low", "medium", "high")),
     "claude-sonnet-5-5": ("claude sonnet 5.5", "medium", ("low", "medium", "high")),
 }
