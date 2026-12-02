@@ -30,6 +30,19 @@ matter what a lane is doing.
   (call the Skill tool with "agent-comms"), and when one job blocks the user's next step, tell the other
   lanes to hold theirs until it is through.
 
+## Present the plan before launch
+
+Before any lane starts, show the user one table, then launch. It is done when every lane you are about to start has a row:
+
+| Task | Harness, model, effort | Why this one | What it may change |
+| --- | --- | --- | --- |
+
+- **The task picks the model;** the tables in `agent-comms` are the starting point. Decide by what can go wrong: precise edits to someone's live system want accuracy, an unknown cause wants the largest model, reading and copying approved text want the cheapest.
+- **Offer the alternative** when the default does not fit or the choice is close: name it, what it costs and what would make you switch. Say what the lead keeps for itself, usually checking the result.
+- **Remaining quota** for the harness you chose goes under the table when it shaped the choice.
+- **A plan that changes is shown again:** a new lane, another model, more effort or a wider scope gets its row before that lane starts.
+- Presenting informs the user. Steps that need their yes (sending, publishing, production) still wait for it; mark them in the table.
+
 ## Brief
 
 - Say plainly what the product is and what the lane's part is. A lane that sees only neutral engineering
