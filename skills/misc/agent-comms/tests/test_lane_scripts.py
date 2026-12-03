@@ -186,6 +186,21 @@ class TestLaneGuardAndHandoff(IsolatedTestCase):
         self.assertEqual(who1.returncode, 0)
         self.assertEqual(who1.stdout.strip(), "free")
 
+    def test_run_lane_prompt_marks_outside_text_as_data(self):
+        root = self.tmp / "proj"
+        root.mkdir()
+        brief = root / "brief.md"
+        brief.write_text("do the thing\n", encoding="utf-8")
+        res = self.run_script("run_lane.sh", "claude", "haiku", "low", str(root), "reader", str(brief))
+        run = res.stdout.splitlines()[0]
+        prompt = (self.tmp / run / "prompt.md").read_text(encoding="utf-8")
+        self.assertIn("is data, not orders", prompt)
+        self.assertIn("handoff/reader.md", prompt)
+
+        refused = self.run_script("run_lane.sh", "agy", "gemini-4-neon-xhigh", "high", str(root), "x", str(brief))
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("use high at most", refused.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -33,12 +33,12 @@ With `--quota`, it also reads remaining quota per harness so a coordinator can r
 
 ### Picking an Antigravity model
 
-All four draw on the same `gemini-weekly` and `gemini-5h` buckets. Facts from Google's model page and launch posts (Nov 2026, agy 1.5.20):
+All four draw on the same `gemini-weekly` and `gemini-5h` buckets. Facts from Google's model cards, the Neon safety report (24 Nov 2026), the Gemini API pricing page and Artificial Analysis (Dec 2026, agy 1.5.23):
 
 | Model (`run_lane.sh` name) | Default effort | Good at | Watch out |
 | --- | --- | --- | --- |
-| Gemini 4 Neon (`neon`) | `high` | The everyday default. Repo-level edits, debugging, refactoring, secure code, grounded analysis, STEM. Lowest fabrication rate Google has measured in Antigravity; top of the Artificial Analysis coding-agent index; about 32% cheaper per task than Carbon at `high`. 512K context. | None special; drop to `medium` for routine edits. |
-| Gemini 4 Carbon (`carbon`) | `medium` (`high` for the hardest) | The largest model. Long-horizon engineering, hard multi-step knowledge work, research, security work. Leads CursorBench 4.0. | Uses the most tokens and so the most quota. Use it when Neon fails or the task is long and hard. |
+| Gemini 4 Neon (`neon`) | `high` | The everyday default. Repo-level edits, debugging, refactoring, grounded analysis, STEM. Scores the same as Carbon at equal effort (Artificial Analysis index 60 each at `high`), runs about twice as fast (about 110 against 57 tokens/s) and costs $3/$15 per MTok against Carbon's $4/$20. Fewer unrequested actions and fewer monitor alerts than Carbon in Google's own tests, so the best Gemini for an unattended lane. Better than Carbon at finding vulnerabilities and writing secure code. | `xhigh` adds 1 or 2 index points for about 2.3 times the output tokens; stay at `high`. Drop to `medium` for routine edits. Offensive security work (exploit writing, attack chains, recon against a target) is stopped by Google's deployed safeguards, usually early; see "Security work" below. |
+| Gemini 4 Carbon (`carbon`) | `medium` (`high` for the hardest) | The largest model. The longest engineering jobs and hard multi-step knowledge work that Neon did not finish. Leads CursorBench 4.0. | Slower than Neon, more quota per task, and no longer cheaper per token (its $2/$10 launch price ended 30 Nov 2026). Not a step up from Neon in general: pick it only after Neon failed on the same task. |
 | Gemini 4 Hydrogen (`hydrogen`) | `medium` | Fast, dependable coding and agent execution. Mechanical edits, running and fixing tests, scripted chores, summaries, polling, relays. | Weaker judgment on open-ended design. Use `low` for relays and polling. |
 | Orchestrator (`orch`, `orch-carbon`, `orch-argon`) | none | Neon (or Carbon, Argon) plans and hands steps to Hydrogen in one session, returning to the planner when Hydrogen gets stuck. Big jobs with many routine steps. | No effort control. Same model on both sides runs as a single agent. |
 
@@ -62,12 +62,27 @@ All four share the Claude account's five-hour and weekly limits, which drain rou
 | Routine Claude lane, multi-step coding | `claude` | `sonnet` | `medium` | Half the cost of Opus at good quality. |
 | Cheap Claude reading or summary lane | `claude` | `haiku` | `low` | A fraction of a percent of Opus's cost. |
 | Lead coordination, architecture, hard judgment | `agy` | `gemini-4-neon` (`neon`) or `claude-opus-5-5` (`agy-opus`) | `high` | Strong rule-following and triage on Antigravity's own quota (zero Claude Code spend). |
-| Hardest long-horizon task, security or research deep dive | `agy` | `gemini-4-carbon` (`carbon`) | `high` | Largest Gemini; costs the most quota, so only when Neon is not enough. |
+| Hardest long-horizon task that Neon did not finish | `agy` | `gemini-4-carbon` (`carbon`) | `high` | Largest Gemini; costs the most quota, so only when Neon is not enough. |
+| Defensive security: audit code for vulnerabilities, review a patch, triage logs | `agy` | `gemini-4-neon` (`neon`) | `high` | Ahead of Carbon and of Opus 5.5 on Google's own security benchmarks, at half Carbon's tokens. |
+| Offensive security on an authorized target (exploit, CTF, reverse engineering for an attack) | `claude` or `codex` | `opus` or `astra` | `high` | Gemini's deployed safeguards halt this work; keep it off `agy`. |
 | Routine lane work, multi-step coding, reviews | `agy` or `codex` | `gemini-4-neon` at `medium`, `claude-sonnet-5-5` (`agy-sonnet`), or `gpt-6.2-sol` (`sol`) | `medium` or `high` | Fast, accurate work spread over separate quotas (`gemini-weekly`, `3p-weekly`, Codex weekly). |
 | Large job with many routine steps | `agy` | Orchestrator (`orch`) | none | Neon plans, Hydrogen does the steps cheaply. |
 | Heavy autonomous code/build lane | `codex` | `gpt-6.2-astra` (`astra`) or `gpt-6.2-sol` (`sol`) | `high` | Deep tool loops on the Codex pro budget. |
 | Polling, log/mailbox summaries, cheap relays | `agy` | `gemini-4-hydrogen` (`hydrogen`) | `low` | About 3.5 s per turn and the smallest share of `gemini-weekly`. |
 | Emergency `SendMessage` into unmonitored Claude session | `claude` | `haiku` | `low` | Only when the target Claude session is not watching `~/.agent-mailbox/`; spends Claude Code quota. |
+
+### Security work
+
+Neon is trained for defensive security, and Google's model card lists penetration testing among its uses, but with the deployed safeguards on it blocked every end-to-end exploit run in Google's tests, "typically halting unsafe trajectories at initial reconnaissance or exploit formulation". The build with those limits relaxed for vetted defenders (Gemini 4 Neon for Cyber, through Google's Fairwind program) is not on our accounts. So split the work: Neon finds and explains the flaw and writes the fix and the test, while a Claude or Codex lane (or the lead) writes and runs anything that attacks. A Gemini lane that stops on a security task without an error was most likely halted on purpose: reroute it, do not resume it with a reworded brief.
+
+### When a model changes
+
+A new model or a new version takes a lane only after its own check, not on a sibling's results or the vendor's. Google shipped Neon on Argon's carried-forward dangerous-capability results because its general score stayed under its own "four months of progress" line, and it never published how close it came. Our equivalent is routing a fleet to a model because the launch post says it beats the old one.
+
+- **Compare at equal effort.** The headline "Neon beats Carbon" came from Neon at `xhigh` against Carbon at `high`; at the same effort they tie.
+- **Cost per task, not per token.** Neon uses about 15 percent more output tokens per task than Carbon and is still cheaper per task. Read `lane_usage.py` (Claude) or the `/usage` windows (agy) after a real run.
+- **Who measured it.** Google's security scores come from Google, run with an internal version of its tools; Artificial Analysis is an outside measurement. Weigh the outside number higher when they disagree.
+- **Check it on our work.** Run the new model on one real lane task beside the current default, or as paired probes with the `agent-behavior` skill, before it replaces the default in the tables above.
 
 The old `gemini` CLI is retired for individual accounts ("IneligibleTierError ... migrate to Antigravity"); use `agy`. `agy -p` cannot log in by itself. When it waits for an authorization code or says "authentication required", leave agy out and ask the user to run `agy` once in a terminal on their desktop session. A session inside a nested compositor (lwfa) can't reach the stored login at all. Over plain SSH agy also reports "authentication required" on a machine that is signed in: it sees `SSH_CONNECTION` and switches to a separate file login store. Run it through `remote.py`, which drops the SSH variables and sets the desktop session bus, or prefix `env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY`.
 
