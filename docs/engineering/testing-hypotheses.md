@@ -14,12 +14,17 @@ Type `/testing-hypotheses`, or the agent reaches for it automatically when the t
 | A result looks strong on a small or already-filtered sample | `testing-hypotheses`, before it's trusted at scale |
 | Two candidate rules might be correlated with each other | `testing-hypotheses`'s confounded-gates trap |
 | An offline result needs to be checked against how it will actually run in production | `testing-hypotheses`'s train/serve skew and coarse-timing traps |
+| Tuning hyperparameters, optimizing an objective, or running paired A/B evaluations | `testing-hypotheses`'s optimization and tuning hygiene rules |
 | The verdict on a tested idea needs to be written down for future sessions | [research-log](../productivity/research-log.md) |
 | The claim is a single fact, not an effect to be validated statistically | [verifying-claims](../engineering/verifying-claims.md) |
 
 ## Controls, and why one isn't enough
 
 A permutation control, shuffling the label and comparing the real result to the permuted distribution, is the default null check and nothing gets believed before it clears one. But a permutation control can itself produce a false positive at small n, so a second, independent control (a random-skip or a held-out split) exists specifically to catch a filter that only "wins" because it silently shrank the sample or cherry-picked a subpopulation. A result can pass the first control and fail the second, and both have to be checked at the largest sample actually available before either verdict is trusted.
+
+## Guarding objectives and tuning
+
+When optimizing or tuning rather than checking a single static hypothesis, the same scepticism applies to the score itself. Add anti-Goodhart penalties for degenerate outputs before the first trial, pair every target metric with a quality guardrail as a multi-objective problem, and log new evaluators as shadow metrics (observed, not optimized) before promoting them. Compare variants in paired A/B evaluations from one resident baseline when possible, and give multivariate samplers a fixed parameter set with `[0, 1]` ratio bounds, log-scaled multi-decade weights, and clamped negative lower bounds when exact zero is a valid state.
 
 ## The verdict vocabulary
 
@@ -53,6 +58,7 @@ When a whole family of approaches has been tried and only marginal or redundant 
 - A result that looked good on a small sample gets re-checked at the largest sample available before it's adopted.
 - A closed, refuted idea has a do-not-re-test note that stops it from being re-proposed next session.
 - An idea that failed as a hard gate gets a second look as a model feature (or vice versa) before it's discarded outright.
+- Every automated optimization pairs its target with degenerate-output penalties and a quality guardrail, runs new evaluators as shadow metrics first, and keeps multivariate search spaces fixed and cleanly scaled.
 
 ## Where it fits
 
