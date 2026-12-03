@@ -70,10 +70,11 @@ Not code. The document, deck, diagram or workbook that leaves your machine.
 
 ## Evidence
 
-Two disciplines for not fooling yourself, and one for not fooling yourself twice.
+Three disciplines for not fooling yourself, and one for not fooling yourself twice.
 
 - **`/verifying-claims`**: don't state it until you can show it. Which source is ground truth, why "no error thrown" and "the container is up" prove nothing, running a control that is supposed to fail before trusting a measurement, and the two checks any number has to pass before it goes in a document.
 - **`/testing-hypotheses`**: deciding whether an *effect* is real rather than whether a fact is true. Permutation and holdout controls, the small-sample traps that invert once you look at the full population, and a verdict vocabulary so a closed question stays closed.
+- **`/reproducible-runs`**: making an expensive or published run replayable and proving it: versioned manifests with git/PEP 610 provenance, auto-pinned inputs, entropy removal, tiered environment diffs, GNU `sha256sum -b` output verification, and golden-hash discipline.
 - **`/research-log`**: where those verdicts live. A status doc plus an index that records what was refuted and why, so a long investigation stops re-litigating ground it already covered. Reach for it once work spans sessions or people.
 
 ## Shipping
@@ -123,6 +124,7 @@ Off the main flow entirely.
 - **`/research`**: delegate reading legwork to a **background agent**: it investigates a question against **primary sources**, then leaves a cited Markdown file in the repo. Keep working while it reads. The file it produces is something to take *into* the main flow at `/grill-with-docs`; research feeds the thinking, it doesn't replace it.
 - **`/to-questionnaire`**: when the thing blocking you isn't in your head or the codebase but in **someone else's**, this writes them a questionnaire to fill in. It's the inverse of `/grill-me`: instead of interviewing you about the subject, it interviews you about the **send** (who it's going to, what you need back) and aims the questions at the gap. What comes back is material for `/grill-with-docs` or `/to-spec`.
 - **`/wizard`**: for the steps only a **human** can take: provisioning infrastructure, setting up credentials or CI secrets, clicking through an unfamiliar third-party dashboard, running a one-off migration or cutover. It generates an interactive bash script that opens each URL, captures each value, and writes it into `.env` and GitHub secrets. So the procedure stops being something you re-explain to an agent every time. Model-invoked, so the agent reaches for it the moment it hits a wall only you can pass. If the agent could just do it itself, it should; this is for where a human is genuinely in the loop.
+- **`/long-running-jobs`**: building or hardening any CLI, sync job, batch pipeline, optimizer, or render that runs for minutes to hours so crashes, Ctrl+C, OOMs, or export errors never lose completed work: fast `--help`, startup capability probes, append-only locked resume journals, crash-isolated post-compute menus, headless settings parity, dry-run estimates, and warmup auto-tuning.
 - **`/wait-what`**: the corrective for a message that didn't land. Use it mid-conversation, inside any other skill, and the agent re-pitches what it just said with the context you were missing, in plain English, using the `CONTEXT.md` vocabulary. It works after the fact; `/grill-with-docs` is the upfront cure, because a shared language agreed early is what stops the jargon arriving at all.
 - **`/teach`**: learn a concept over multiple sessions, using the current directory as a stateful workspace.
 - **`/writing-for-agents`**: reference for writing documents agents consume: skills, AGENTS.md, pointed-at docs.
