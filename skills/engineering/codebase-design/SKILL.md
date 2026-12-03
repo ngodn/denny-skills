@@ -94,6 +94,11 @@ Good interfaces make testing natural:
 
 3. **Small surface area.** Fewer methods = fewer tests needed. Fewer params = simpler test setup.
 
+## Interface patterns
+
+- **Probe capabilities, not names.** Static allowlists of model, vendor, or version names rot on forks and new releases and miss silent drops. Run a cheap startup probe with a unique sentinel value that exercises the capability directly, check that it succeeds and survives in the output, and adapt from the observed behavior.
+- **One source of truth for parallel lists.** Maintaining separate lists for names, directions, and values causes silent index misalignment. Derive every parallel view from one canonical list of structured entries, and pair external sequences with strict length checks (`zip(..., strict=True)`).
+
 ## Relationships
 
 - A **Module** has exactly one **Interface** (the surface it presents to callers and tests).
@@ -112,3 +117,4 @@ Good interfaces make testing natural:
 
 - **Deepening a cluster given its dependencies**: see [DEEPENING.md](DEEPENING.md): dependency categories, seam discipline, and replace-don't-layer testing.
 - **Exploring alternative interfaces**: see [DESIGN-IT-TWICE.md](DESIGN-IT-TWICE.md): spin up parallel sub-agents to design the interface several radically different ways, then compare on depth, locality, and seam placement.
+- **Designing a plugin or extension seam**: see [PLUGINS.md](PLUGINS.md): base-owned construction, typed per-plugin settings, base plus per-instance namespaces, resolved-setting write-back, and narrow context facades with shared caches.
