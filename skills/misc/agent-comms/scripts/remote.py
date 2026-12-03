@@ -83,7 +83,8 @@ def is_self(name):
 
 def load():
     try:
-        return json.load(open(CONFIG)).get("hosts", {})
+        with open(CONFIG, encoding="utf-8") as f:
+            return json.load(f).get("hosts", {})
     except Exception:
         return {}
 

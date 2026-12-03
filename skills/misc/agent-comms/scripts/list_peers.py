@@ -489,7 +489,8 @@ def agy_summary_for_conv(app_dir, cid):
         ann = os.path.join(app_dir, "annotations", f"{cid}.pbtxt")
         if os.path.exists(ann):
             try:
-                m = re.search(r'title:\s*"([^"]+)"', open(ann).read())
+                with open(ann, encoding="utf-8", errors="replace") as f:
+                    m = re.search(r'title:\s*"([^"]+)"', f.read())
                 if m:
                     title = m.group(1)
             except Exception:
