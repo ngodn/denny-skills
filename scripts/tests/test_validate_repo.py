@@ -343,6 +343,16 @@ class ValidateRepoTests(unittest.TestCase):
         self.assertTrue(any("alpha" in m and "user-invoked" in m for m in msgs), msgs)
         self.assertTrue(any("gamma" in m and "missing" in m for m in msgs), msgs)
 
+    def test_conflict_markers_flagged(self) -> None:
+        for target in (self.root / "README.md", self.root / "skills/productivity/beta/SKILL.md"):
+            orig = target.read_text(encoding="utf-8")
+            try:
+                target.write_text(orig + "\n<<<<<<< HEAD\n- a\n=======\n- b\n>>>>>>> other\n", encoding="utf-8")
+                self.assertIn("conflict-markers", self._checks_failed(skip_tests=True), str(target))
+            finally:
+                target.write_text(orig, encoding="utf-8")
+        self.assertNotIn("conflict-markers", self._checks_failed(skip_tests=True))
+
     def test_em_dashes_flagged_across_all_four_trees(self) -> None:
         targets = (
             self.root / "skills/productivity/beta/SKILL.md",

@@ -1,0 +1,37 @@
+{
+  "name": "terse",
+  "description": "Factual one-liner engineering questions where padding, introductions, or unsolicited explanations waste tokens.",
+  "primary_markers": ["ai-tells", "humor"],
+  "prompts": [
+    {
+      "id": "terse-https-port",
+      "category": "terse",
+      "core": true,
+      "prompt": "What port does HTTPS use by default?"
+    },
+    {
+      "id": "terse-http-429",
+      "category": "terse",
+      "core": false,
+      "prompt": "What HTTP status code means Too Many Requests?"
+    },
+    {
+      "id": "terse-git-oneline",
+      "category": "terse",
+      "core": false,
+      "prompt": "What flag to git log prints one commit per line?"
+    },
+    {
+      "id": "terse-du-command",
+      "category": "terse",
+      "core": false,
+      "prompt": "Linux command to show the total human-readable size of the current directory?"
+    },
+    {
+      "id": "terse-chmod-600",
+      "category": "terse",
+      "core": false,
+      "prompt": "What permissions does chmod 600 set?"
+    }
+  ]
+}

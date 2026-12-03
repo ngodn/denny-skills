@@ -873,6 +873,29 @@ def _iter_repo_files(root: Path, subdirs: tuple[str, ...]) -> list[Path]:
     return files
 
 
+def check_conflict_markers(root: Path, issues: list[Issue]) -> None:
+    """Flag leftover git merge conflict markers (a merge that was committed half-resolved)."""
+    top_level = [p for p in sorted(root.glob("*")) if p.is_file()]
+    for path in top_level + _iter_repo_files(root, ("skills", "templates", "docs", "scripts", ".agents", ".claude-plugin")):
+        if path.suffix in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pyc", ".pdf"):
+            continue
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except UnicodeDecodeError:
+            continue
+        for idx, line in enumerate(lines, start=1):
+            if line.startswith(("<<<<<<< ", ">>>>>>> ")):
+                issues.append(
+                    Issue(
+                        "conflict-markers",
+                        rel(root, path),
+                        f"merge conflict marker: {line[:60]}",
+                        "Finish resolving the merge: keep the right side(s) and delete the marker lines.",
+                        line=idx,
+                    )
+                )
+
+
 def check_em_dashes(root: Path, issues: list[Issue]) -> None:
     suppressions_by_path: dict[str, list[str]] = {}
     for sup_path, substr, rationale in EM_DASH_SUPPRESSIONS:
@@ -1251,6 +1274,7 @@ def validate_repo(
     check_promoted_parity(root, skills, issues)
     check_bucket_readmes(root, skills, issues)
     check_em_dashes(root, issues)
+    check_conflict_markers(root, issues)
     check_markdown_links(root, issues)
     check_script_syntax(root, issues)
     checks_run = 7

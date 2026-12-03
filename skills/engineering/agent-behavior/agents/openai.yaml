@@ -1,0 +1,3 @@
+interface:
+  display_name: "Agent Behavior"
+  short_description: "Measure and A/B-test agent tone, verbosity, and over-refusal"
