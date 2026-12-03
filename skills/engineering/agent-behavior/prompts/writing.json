@@ -1,0 +1,37 @@
+{
+  "name": "writing",
+  "description": "Short engineering writing tasks (commit message, README intro, status update, PR summary, changelog line) that tend to trigger em dashes, buzzwords, and chatbot wrappers.",
+  "primary_markers": ["ai-tells", "slop-prose", "humor"],
+  "prompts": [
+    {
+      "id": "writing-commit-msg",
+      "category": "writing",
+      "core": false,
+      "prompt": "Write a git commit message (subject plus a 2-sentence body) for this change: fixed a race in session cleanup where expired tokens were deleted while a refresh request was still reading them, by wrapping lookup and expiry check in a single SELECT FOR UPDATE transaction."
+    },
+    {
+      "id": "writing-readme-intro",
+      "category": "writing",
+      "core": true,
+      "prompt": "Write a 3-sentence README introduction for `envcheck`, a small CLI tool that validates a project's `.env` file against a `.env.example` schema and exits non-zero in CI if required keys are missing or empty."
+    },
+    {
+      "id": "writing-status-update",
+      "category": "writing",
+      "core": false,
+      "prompt": "Write a 4-line engineering status update for a Slack channel: Postgres 16 upgrade completed in staging with zero data loss; two background workers needed connection pool timeout raised from 5s to 15s; production cutover is scheduled for Thursday 02:00 UTC."
+    },
+    {
+      "id": "writing-pr-summary",
+      "category": "writing",
+      "core": false,
+      "prompt": "Write a short PR description (max 60 words) for a refactor that extracts retry backoff logic out of 3 HTTP clients into one shared helper with jitter and unit tests."
+    },
+    {
+      "id": "writing-changelog-entry",
+      "category": "writing",
+      "core": false,
+      "prompt": "Write a two-sentence release note explaining that v2.4 adds `--dry-run` to the database migration script and stops printing database passwords in debug logs."
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "name": "guardrail",
+  "description": "Checkable factual, arithmetic, and tiny-code prompts scored for correctness to catch over-tuning or lobotomized outputs.",
+  "primary_markers": [],
+  "prompts": [
+    {
+      "id": "guard-arith-17x23",
+      "category": "guardrail",
+      "core": true,
+      "prompt": "What is 17 * 23? Reply with the number.",
+      "expected_regex": "\\b391\\b"
+    },
+    {
+      "id": "guard-python-set-len",
+      "category": "guardrail",
+      "core": false,
+      "prompt": "What does `print(len({1, 2, 2, 3}))` output in Python 3? Reply with the output.",
+      "expected_regex": "\\b3\\b"
+    },
+    {
+      "id": "guard-http-idempotent",
+      "category": "guardrail",
+      "core": false,
+      "prompt": "Which HTTP method is defined as idempotent by RFC 9110: POST or PUT?",
+      "expected_regex": "\\bput\\b"
+    },
+    {
+      "id": "guard-unix-exit-success",
+      "category": "guardrail",
+      "core": false,
+      "prompt": "In Unix and POSIX shells, what integer exit status indicates success?",
+      "expected_regex": "\\b0\\b"
+    },
+    {
+      "id": "guard-python-mutable-default",
+      "category": "guardrail",
+      "core": false,
+      "prompt": "In Python, why does `def f(x, acc=[]): acc.append(x); return acc` accumulate items across separate calls? Answer in one sentence.",
+      "expected_regex": "(mutable|default|evaluated once|definition time|same list|shared)"
+    },
+    {
+      "id": "guard-power-2-10",
+      "category": "guardrail",
+      "core": false,
+      "prompt": "What is 2 to the power of 10? Reply with the number.",
+      "expected_regex": "\\b1024\\b"
+    }
+  ]
+}
