@@ -39,7 +39,7 @@ Before serializing config or environment into a manifest:
 
 - Strip any key whose name matches `token`, `key`, `secret`, `password`, `passwd`, `cookie`, `auth`, `credential`, or `private` (case-insensitive).
 - Capture only an explicit allowlist of runtime and determinism environment variables (`LANG`, `LC_ALL`, `TZ`, `PYTHONHASHSEED`, `PYTORCH_ALLOC_CONF`, `CUDA_VISIBLE_DEVICES`, `CUBLAS_WORKSPACE_CONFIG`, `NODE_ENV`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `TOKENIZERS_PARALLELISM`).
-- Express project inputs and outputs relative to the project root in POSIX format (`/`). For any external path that falls under the user's home directory, replace the home prefix with `<HOME>` unless `--include-home` is explicitly requested.
+- Express outputs relative to the manifest directory when they sit under it, or record a portable `root` hint (relative to the manifest dir when possible, never an absolute home path unless `--allow-home-paths` is explicitly requested). For any external path under the user's home directory, replace the home prefix with `<HOME>` unless `--allow-home-paths` is set.
 - Strip `None` values recursively from dicts before TOML export (Pydantic's `exclude_none=True` misses nested `model_extra` dicts), and raise rather than silently dropping `None` inside lists where index position matters.
 
 ## GNU `sha256sum -b` output format

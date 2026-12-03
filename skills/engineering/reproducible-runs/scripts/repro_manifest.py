@@ -545,13 +545,64 @@ def _format_output_path(file_path: Path, root: Path, *, include_home: bool = Fal
         return raw if include_home else redact_home_path(raw, home=home)
 
 
+def _compute_root_hint(
+    root: Path,
+    manifest_dir: Path,
+    *,
+    include_home: bool = False,
+    home: str | None = None,
+) -> str | None:
+    """Compute a portable root hint from manifest_dir to root without leaking absolute home paths."""
+    resolved_root = root.resolve()
+    resolved_mdir = manifest_dir.resolve()
+    if resolved_root == resolved_mdir:
+        return None
+    h = home if home is not None else _home_str()
+
+    home_path: Path | None = None
+    if h and h not in ("/", "\\"):
+        home_path = Path(h).resolve()
+
+    def _tilde_path() -> str | None:
+        if home_path is None:
+            return None
+        if resolved_root == home_path:
+            return "~"
+        if resolved_root.is_relative_to(home_path):
+            return "~/" + resolved_root.relative_to(home_path).as_posix()
+        return None
+
+    # Crossing into $HOME from outside $HOME exposes the home directory/username in a relpath.
+    if (
+        not include_home
+        and home_path is not None
+        and resolved_root.is_relative_to(home_path)
+        and not resolved_mdir.is_relative_to(home_path)
+    ):
+        return _tilde_path()
+
+    try:
+        rel = os.path.relpath(resolved_root, resolved_mdir).replace("\\", "/")
+    except ValueError:
+        # Cross-drive path (e.g., Windows C: vs D:): never emit an absolute home path unless opted in.
+        if include_home or not contains_home_path(str(resolved_root), home=h):
+            return str(resolved_root)
+        return _tilde_path()
+
+    if include_home or not contains_home_path(rel, home=h):
+        return rel
+    tilde = _tilde_path()
+    return tilde if tilde is not None else rel
+
+
 def capture_outputs(
     output_args: list[str],
     root: Path,
     *,
+    manifest_dir: Path | None = None,
     include_home: bool = False,
     home: str | None = None,
-) -> tuple[list[dict[str, Any]], list[str]]:
+) -> tuple[list[dict[str, Any]], list[str], str | None]:
     files: list[Path] = []
     for raw in output_args:
         p = Path(raw)
@@ -566,10 +617,22 @@ def capture_outputs(
         else:
             files.append(p)
 
+    resolved_files = [f.resolve() for f in files]
+    resolved_mdir = manifest_dir.resolve() if manifest_dir is not None else None
+    use_manifest_dir = (
+        resolved_mdir is not None
+        and bool(resolved_files)
+        and all(f.is_relative_to(resolved_mdir) for f in resolved_files)
+    )
+    base_dir = resolved_mdir if use_manifest_dir and resolved_mdir is not None else root.resolve()
+    root_hint: str | None = None
+    if not use_manifest_dir and resolved_files and resolved_mdir is not None:
+        root_hint = _compute_root_hint(root, resolved_mdir, include_home=include_home, home=home)
+
     # Deduplicate by resolved path, sorted by formatted relative POSIX path.
     unique_map: dict[Path, str] = {}
-    for f in files:
-        unique_map[f.resolve()] = _format_output_path(f, root, include_home=include_home, home=home)
+    for resolved_f in resolved_files:
+        unique_map[resolved_f] = _format_output_path(resolved_f, base_dir, include_home=include_home, home=home)
 
     outputs: list[dict[str, Any]] = []
     sha256sums: list[str] = []
@@ -577,7 +640,7 @@ def capture_outputs(
         digest, size = sha256_file(resolved_path)
         outputs.append({"path": rel_posix, "sha256": digest, "size": size})
         sha256sums.append(f"{digest} *{rel_posix}")
-    return outputs, sha256sums
+    return outputs, sha256sums, root_hint
 
 
 def build_manifest(
@@ -589,6 +652,7 @@ def build_manifest(
     exclude_keys: list[str],
     package_name: str | None = None,
     include_home: bool = False,
+    manifest_dir: Path | None = None,
 ) -> dict[str, Any]:
     home = _home_str()
     git_info = capture_git_info(root, include_home=include_home, home=home)
@@ -616,7 +680,13 @@ def build_manifest(
             home=home,
         )
 
-    output_entries, sha256sums = capture_outputs(outputs, root, include_home=include_home, home=home)
+    output_entries, sha256sums, root_hint = capture_outputs(
+        outputs,
+        root,
+        manifest_dir=manifest_dir,
+        include_home=include_home,
+        home=home,
+    )
     env_snapshot = capture_environment(root, include_home=include_home, home=home)
 
     all_inputs_pinned = all(e["pinned"] for e in input_entries)
@@ -625,7 +695,7 @@ def build_manifest(
     if package_name:
         pkg_reproducible = tool["package"].get("origin") not in ("local", "not_installed")
 
-    return {
+    manifest: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "captured_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "reproducible": bool(all_inputs_pinned and git_clean and pkg_reproducible),
@@ -641,6 +711,9 @@ def build_manifest(
         "outputs": output_entries,
         "sha256sums": sha256sums,
     }
+    if root_hint is not None:
+        manifest["root"] = root_hint
+    return manifest
 
 
 def diff_manifest(
@@ -787,10 +860,29 @@ def diff_manifest(
     }
 
 
+def resolve_verify_root(
+    manifest: dict[str, Any],
+    manifest_path: Path,
+    explicit_root: str | None = None,
+) -> Path:
+    if explicit_root is not None:
+        return Path(explicit_root).resolve()
+    manifest_dir = manifest_path.resolve().parent
+    hint = manifest.get("root")
+    if isinstance(hint, str) and hint:
+        if hint == "~" or hint.startswith("~/"):
+            return Path(hint).expanduser().resolve()
+        hint_path = Path(hint)
+        if hint_path.is_absolute():
+            return hint_path.resolve()
+        return (manifest_dir / hint_path).resolve()
+    return manifest_dir
+
+
 def verify_manifest_outputs(manifest: dict[str, Any], root: Path) -> dict[str, Any]:
     outputs = manifest.get("outputs") or []
     results: list[dict[str, Any]] = []
-    ok_all = True
+    matched = 0
     for item in outputs:
         rel = item["path"]
         expected = item["sha256"]
@@ -798,16 +890,16 @@ def verify_manifest_outputs(manifest: dict[str, Any], root: Path) -> dict[str, A
         if not target.is_absolute():
             target = root / target
         if not target.is_file():
-            ok_all = False
             results.append({"path": rel, "status": "MISSING", "expected": expected, "actual": None})
             continue
         actual, size = sha256_file(target)
         if actual == expected:
+            matched += 1
             results.append({"path": rel, "status": "OK", "expected": expected, "actual": actual, "size": size})
         else:
-            ok_all = False
             results.append({"path": rel, "status": "MISMATCH", "expected": expected, "actual": actual, "size": size})
-    return {"ok": ok_all, "checked": len(results), "results": results}
+    total = len(results)
+    return {"ok": matched == total, "matched": matched, "checked": total, "results": results}
 
 
 def _format_diff_table(report: dict[str, Any]) -> str:
@@ -860,8 +952,10 @@ def _build_parser() -> argparse.ArgumentParser:
     cap.add_argument("--package", help="Optional installed Python distribution name to record PEP 610 provenance.")
     cap.add_argument("--sha256sums", help="Optional path to also write GNU sha256sum -b lines.")
     cap.add_argument(
+        "--allow-home-paths",
         "--include-home",
         action="store_true",
+        dest="include_home",
         help="Allow home-directory paths in the manifest (redacted by default).",
     )
 
@@ -886,7 +980,7 @@ def _build_parser() -> argparse.ArgumentParser:
     vf.add_argument(
         "--root",
         default=None,
-        help="Directory to resolve relative output paths against (default: manifest parent directory).",
+        help="Override base directory for relative output paths (default: manifest 'root' hint or manifest directory).",
     )
     vf.add_argument("--json", action="store_true", dest="as_json", help="Emit verification report as JSON.")
 
@@ -903,6 +997,7 @@ def main(argv: list[str] | None = None) -> int:
         if config_path is not None and not config_path.is_file():
             print(f"error: config file not found: {config_path}", file=sys.stderr)
             return 2
+        out_path = Path(args.out)
         try:
             manifest = build_manifest(
                 root=root,
@@ -912,12 +1007,12 @@ def main(argv: list[str] | None = None) -> int:
                 exclude_keys=args.exclude_key,
                 package_name=args.package,
                 include_home=args.include_home,
+                manifest_dir=out_path.resolve().parent,
             )
         except (ValueError, FileNotFoundError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
 
-        out_path = Path(args.out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
@@ -970,14 +1065,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: invalid JSON in {manifest_path}: {exc}", file=sys.stderr)
             return 2
 
-        root = Path(args.root).resolve() if args.root else manifest_path.resolve().parent
+        root = resolve_verify_root(manifest, manifest_path, args.root)
         report = verify_manifest_outputs(manifest, root)
         if args.as_json:
             print(json.dumps(report, indent=2))
         else:
             for row in report["results"]:
                 print(f"{row['status']:8s}  {row['path']}")
-            print(f"Verified {report['checked']} file(s): {'PASS' if report['ok'] else 'FAIL'}")
+            print(f"Verified {report['matched']} of {report['checked']} files: {'OK' if report['ok'] else 'FAIL'}")
         return 0 if report["ok"] else 1
 
     return 2

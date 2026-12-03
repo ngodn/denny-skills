@@ -76,4 +76,4 @@ python3 scripts/repro_manifest.py diff out/manifest.json --root . --fail-at high
 python3 scripts/repro_manifest.py verify out/manifest.json --root .
 ```
 
-Run `python3 scripts/repro_manifest.py --help` for full options. Secrets and home-directory paths are stripped by default (`--include-home` opts in for local paths).
+Run `python3 scripts/repro_manifest.py --help` for full options. Secrets and home-directory paths are stripped by default (`--allow-home-paths` opts in for local paths).

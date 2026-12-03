@@ -75,10 +75,16 @@ class TestReproManifestCLI(unittest.TestCase):
             env.update(extra)
         return env
 
-    def _run(self, args: list[str], env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    def _run(
+        self,
+        args: list[str],
+        env: dict[str, str] | None = None,
+        cwd: Path | None = None,
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, str(SCRIPT_PATH), *args],
             env=env or self._base_env(),
+            cwd=str(cwd) if cwd is not None else None,
             capture_output=True,
             text=True,
             check=False,
@@ -226,27 +232,31 @@ class TestReproManifestCLI(unittest.TestCase):
         self.assertEqual(manifest["config"]["cache_dir"], "<HOME>/cache")
         self.assertEqual(manifest["config"]["nested"]["keep_me"], "yes")
 
-        # GNU sha256sum -b format: "<hash> *<relpath>"
-        expected_line = f"{expected_sha} *out/result.bin"
+        # GNU sha256sum -b format: output sits under manifest dir (out/), so path is relative to out/.
+        expected_line = f"{expected_sha} *result.bin"
         self.assertEqual(manifest["sha256sums"], [expected_line])
         self.assertEqual(sums_path.read_text(encoding="utf-8").strip(), expected_line)
+        self.assertNotIn("root", manifest)
 
-        # Verify passes against project root.
-        vf = self._run(["verify", str(manifest_path), "--root", str(self.project)])
+        # Verify passes with NO --root flag (outputs are relative to manifest dir).
+        vf = self._run(["verify", str(manifest_path)])
         self.assertEqual(vf.returncode, 0, vf.stdout + vf.stderr)
         self.assertIn("OK", vf.stdout)
+        self.assertIn("Verified 1 of 1 files: OK", vf.stdout)
 
         # Tamper with artifact -> verify fails (MISMATCH).
         artifact.write_bytes(b"corrupted")
-        vf_bad = self._run(["verify", str(manifest_path), "--root", str(self.project)])
+        vf_bad = self._run(["verify", str(manifest_path)])
         self.assertEqual(vf_bad.returncode, 1)
         self.assertIn("MISMATCH", vf_bad.stdout)
+        self.assertIn("Verified 0 of 1 files: FAIL", vf_bad.stdout)
 
         # Delete artifact -> verify fails (MISSING).
         artifact.unlink()
-        vf_miss = self._run(["verify", str(manifest_path), "--root", str(self.project)])
+        vf_miss = self._run(["verify", str(manifest_path)])
         self.assertEqual(vf_miss.returncode, 1)
         self.assertIn("MISSING", vf_miss.stdout)
+        self.assertIn("Verified 0 of 1 files: FAIL", vf_miss.stdout)
 
     def test_include_home_opt_in_and_unpinned_input_warning(self) -> None:
         cfg = self.project / "cfg.json"
@@ -465,6 +475,92 @@ class TestReproManifestCLI(unittest.TestCase):
             'name = "demo"\ncount = 4\nenabled = true\n[sec]\nratio = 0.5\n'
         )
         self.assertEqual(parsed, {"name": "demo", "count": 4, "enabled": True, "sec": {"ratio": 0.5}})
+
+    def test_manifest_outside_outputs_dir_verify_from_third_dir_and_root_override(self) -> None:
+        (self.project / "README.md").write_text("hello repro\n", encoding="utf-8")
+        (self.project / "sub").mkdir()
+        (self.project / "sub" / "data.txt").write_text("payload\n", encoding="utf-8")
+
+        manifest_dir = self.root / "other_dir" / "nested"
+        manifest_path = manifest_dir / "m.json"
+        third_dir = self.root / "third_cwd"
+        third_dir.mkdir()
+
+        # Capture from project cwd with manifest written to a different directory.
+        cap = self._run(
+            ["capture", "--out", str(manifest_path), "--output", "README.md", "--output", "sub/data.txt"],
+            cwd=self.project,
+        )
+        self.assertEqual(cap.returncode, 0, cap.stderr)
+
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest.get("root"), "../../project")
+        self.assertEqual([o["path"] for o in manifest["outputs"]], ["README.md", "sub/data.txt"])
+
+        # Verify from same cwd with no flags.
+        vf_same = self._run(["verify", str(manifest_path)], cwd=self.project)
+        self.assertEqual(vf_same.returncode, 0, vf_same.stdout + vf_same.stderr)
+        self.assertIn("Verified 2 of 2 files: OK", vf_same.stdout)
+
+        # Verify from a third directory with no flags.
+        vf_third = self._run(["verify", str(manifest_path)], cwd=third_dir)
+        self.assertEqual(vf_third.returncode, 0, vf_third.stdout + vf_third.stderr)
+        self.assertIn("Verified 2 of 2 files: OK", vf_third.stdout)
+
+        # Copy intact files to a relocated directory before tampering with original.
+        relocated = self.root / "relocated"
+        (relocated / "sub").mkdir(parents=True)
+        (relocated / "README.md").write_text("hello repro\n", encoding="utf-8")
+        (relocated / "sub" / "data.txt").write_text("payload\n", encoding="utf-8")
+
+        # Tamper with one original file -> summary reports 1 of 2 FAIL.
+        (self.project / "README.md").write_text("changed\n", encoding="utf-8")
+        vf_fail = self._run(["verify", str(manifest_path)], cwd=third_dir)
+        self.assertEqual(vf_fail.returncode, 1)
+        self.assertIn("MISMATCH", vf_fail.stdout)
+        self.assertIn("Verified 1 of 2 files: FAIL", vf_fail.stdout)
+
+        # --root overrides manifest's root hint and verifies relocated copy cleanly.
+        vf_override = self._run(["verify", str(manifest_path), "--root", str(relocated)], cwd=third_dir)
+        self.assertEqual(vf_override.returncode, 0, vf_override.stdout + vf_override.stderr)
+        self.assertIn("Verified 2 of 2 files: OK", vf_override.stdout)
+
+    def test_project_under_home_manifest_outside_home_redacts_home_and_verifies(self) -> None:
+        repo_in_home = self.fake_home / "development" / "demo_repo"
+        repo_in_home.mkdir(parents=True)
+        (repo_in_home / "README.md").write_text("inside home\n", encoding="utf-8")
+
+        manifest_path = self.root / "outside_home" / "m.json"
+        third_dir = self.root / "third_dir"
+        third_dir.mkdir()
+
+        # Exact repro: cd ~/development/demo_repo; capture --out /other/dir/m.json --output README.md
+        cap = self._run(
+            ["capture", "--out", str(manifest_path), "--output", "README.md"],
+            cwd=repo_in_home,
+        )
+        self.assertEqual(cap.returncode, 0, cap.stderr)
+
+        raw_text = manifest_path.read_text(encoding="utf-8")
+        self.assertNotIn(str(self.fake_home), raw_text)
+        manifest = json.loads(raw_text)
+        self.assertEqual(manifest.get("root"), "~/development/demo_repo")
+
+        # Verify from a third directory with no flags finds ~/development/demo_repo/README.md.
+        vf = self._run(["verify", str(manifest_path)], cwd=third_dir)
+        self.assertEqual(vf.returncode, 0, vf.stdout + vf.stderr)
+        self.assertIn("Verified 1 of 1 files: OK", vf.stdout)
+
+        # --allow-home-paths alias allows recording direct relative/home path.
+        manifest_allow = self.root / "outside_home" / "m_allow.json"
+        cap_allow = self._run(
+            ["capture", "--out", str(manifest_allow), "--output", "README.md", "--allow-home-paths"],
+            cwd=repo_in_home,
+        )
+        self.assertEqual(cap_allow.returncode, 0, cap_allow.stderr)
+        vf_allow = self._run(["verify", str(manifest_allow)], cwd=third_dir)
+        self.assertEqual(vf_allow.returncode, 0, vf_allow.stdout + vf_allow.stderr)
+        self.assertIn("Verified 1 of 1 files: OK", vf_allow.stdout)
 
 
 if __name__ == "__main__":
