@@ -84,7 +84,7 @@ Two disciplines for not fooling yourself, and one for not fooling yourself twice
 
 Model-invoked knowledge bases for tools this team works in daily. Each one is a pile of facts that cost someone a day to learn once. Reach for them before writing integration code, not after it fails.
 
-- **[`/ue-modding`](../../misc/ue-modding/SKILL.md)**: set up a game's extraction and authoring tools, preserve patched CUE4Parse support, fit assets in Blender, cook/package with a compatible Unreal toolchain, or investigate UE4SS runtime behavior. For live gameplay checks while the user works elsewhere, use its window-targeted input and native screenshot guidance. Establish the available tools before assuming the editor or source is unavailable.
+- **`/ue-modding`**: set up a game's extraction and authoring tools, preserve patched CUE4Parse support, fit assets in Blender, cook/package with a compatible Unreal toolchain, or investigate UE4SS runtime behavior. For live gameplay checks while the user works elsewhere, use its window-targeted input and native screenshot guidance. Establish the available tools before assuming the editor or source is unavailable.
 
 - **`/device42`**: discovery and querying: which protocols pre-check reachability and which run to full timeout, port and privilege requirements, the SNMP traps that look like something else, and DOQL's quirks.
 - **`/jsm-assets`**: Jira Service Management Assets as a data platform: the hard limits that change a schema's cost, the AQL and REST gotchas, and the visibility model the documentation gets wrong.
@@ -95,10 +95,10 @@ Model-invoked knowledge bases for tools this team works in daily. Each one is a 
 
 For a session that leads or works beside other agents: Claude Code sessions, Codex, Antigravity.
 
-- **[`/agent-comms`](../../misc/agent-comms/SKILL.md)**: message a peer session, launch and watch a Claude, Codex or Antigravity lane on a chosen model and effort, relay any agent into Claude, and settle who owns a shared game, editor or GPU.
-- **[`/agent-lanes`](../../misc/agent-lanes/SKILL.md)**: how to brief, budget, correct and stop a lane so the main task never stalls.
-- **[`/office-browser`](../../misc/office-browser/SKILL.md)**: office web work in the user's signed-in Chrome profile, with one debugging approval per job.
-- **[`/desktop-control`](../../misc/desktop-control/SKILL.md)**: see and click the real Hyprland desktop from a shell, including answering a question box in another session's IDE panel.
+- **`/agent-comms`**: message a peer session, launch and watch a Claude, Codex or Antigravity lane on a chosen model and effort, relay any agent into Claude, and settle who owns a shared game, editor or GPU.
+- **`/agent-lanes`**: how to brief, budget, correct and stop a lane so the main task never stalls.
+- **`/office-browser`**: office web work in the user's signed-in Chrome profile, with one debugging approval per job.
+- **`/desktop-control`**: see and click the real Hyprland desktop from a shell, including answering a question box in another session's IDE panel.
 
 ## Phase boundaries
 
