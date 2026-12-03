@@ -20,6 +20,7 @@ Keep a Changelog style. Use `###` headings only for the categories that actually
 - One or two lines per entry, active voice, present tense, phrased for the user rather than the implementation: "Touch lands where you aim on windows that draw their own decorations," not "changed hit-testing to use render_location."
 - No tables, no benchmarks, no engineering rationale. Those belong in the commit body and in the docs.
 - Add `### Upgrading` only when the user must actually do something (a hard refresh, a config migration). Omit it otherwise.
+- **Migration guide plus manifest schema version:** renaming or reshaping config keys breaks existing users and saved manifests silently. For breaking config or manifest changes, ship a key-by-key migration guide linked from `### Upgrading` and bump an explicit manifest schema version so older manifests fail fast with an upgrade message instead of misparsing.
 - A withdrawn or superseded release gets a `>` blockquote warning at the top, linking to its replacement. That warning must survive any later rewrite of the notes.
 
 ## Release title and tag
@@ -48,7 +49,8 @@ A version number usually lives in more places than anyone remembers. Enumerate t
 
 ## Verify before publishing
 
-Check the **exit code**, not the output text, when a build gates a release. A compile error doesn't always print the word a grep-based check is looking for, and that kind of check can read as a green build when the build actually failed.
+- **Gate on exit codes, not output text:** a compile error doesn't always print the word a grep-based check is looking for, and text matching can read as green when the build actually failed. Check the command's exit code directly.
+- **Build and verify the artifact in CI:** packaging metadata rots silently between releases when pull requests only run unit tests. Build the distributable artifact (`uv build`, `npm pack`, `cargo build --release`) and verify the emitted `dist/` or package output on every CI run, not only on release day.
 
 ## Document the reasoning next to the decision
 
@@ -65,6 +67,16 @@ float_cmp = "warn"
 ```
 
 Do the same for a rejected alternative: name it and say why it lost, so nobody proposes it again in six months.
+
+## Dependency and packaging hygiene
+
+- **Release cooldown window:** installing packages the hour they publish exposes lockfile refreshes to supply-chain attacks before registries yank compromised versions. Set a rolling cooldown window (7 days is a solid default) and bypass it only deliberately for urgent security patches:
+  - `uv`: `exclude-newer = "7 days"` under `[tool.uv]` in `pyproject.toml` (per-package override: `exclude-newer-package`).
+  - `pnpm`: `minimumReleaseAge: 10080` (minutes) in `pnpm-workspace.yaml` (override: `minimumReleaseAgeExclude`).
+  - `npm` (v11.10+): `min-release-age=7` (days) in `.npmrc` (CLI override: `--min-release-age 0`).
+  - `Renovate`: `"minimumReleaseAge": "7 days"` in `renovate.json`.
+- **Explicit secondary indexes:** an unrestricted alternate index invites dependency confusion and pulls wrong-platform wheels for unrelated packages. Mark secondary indexes `explicit = true` and bind only the named packages that belong on them (for example `[tool.uv.sources]` binding CI CPU wheels to a named PyTorch index so GPU developers can override the index URL without editing project files).
+- **Leave hardware-specific runtimes unpinned in library metadata:** pinning binary runtimes such as PyTorch or CUDA packages in library metadata overwrites a user's working CUDA/ROCm/XPU/MPS install on upgrade. Leave hardware-specific runtimes unpinned in library metadata (with a comment explaining why), pin standard direct dependencies with compatible-release bounds, and lock CI environments via the lockfile.
 
 ## Portable Linux binaries
 
