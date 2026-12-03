@@ -43,7 +43,7 @@ Step 1 depends on `docs/agents/issue-tracker.md`, which [setup-denny-skills](../
 
 A generic review skill that does not know your standards is the thing this design is trying to avoid. It flags what is deliberate in your codebase and misses the invariants your codebase actually depends on. So the repo's own documentation is the primary source on the Standards axis, and **the repo always overrides**.
 
-The **smell baseline** is the floor underneath it: twelve Fowler code smells from _Refactoring_ ch.3: Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated Switches, Shotgun Surgery, Divergent Change, Speculative Generality, Message Chains, Middle Man, Refused Bequest. Each is a labelled heuristic ("possible Feature Envy"), never a hard violation, and each is stated as *what it is* → *how to fix*, so a finding arrives with a move attached rather than a complaint. Anything your linter already enforces is skipped by both axes.
+The **smell baseline** is the floor underneath it: twelve Fowler code smells from _Refactoring_ ch.3: Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated Switches, Shotgun Surgery, Divergent Change, Speculative Generality, Message Chains, Middle Man, Refused Bequest. Each is a labelled heuristic ("possible Feature Envy"), never a hard violation, and each is stated as *what it is* → *how to fix*, so a finding arrives with a move attached rather than a complaint. Alongside the smells, the baseline checks three diff-hygiene rules: every lint/type suppression or cast carries a reason, each change sticks to one semantic unit without drive-by edits, and any new or changed config key updates the documented default config file in the same change. Anything your linter already enforces is skipped by both axes.
 
 ## Common questions
 
@@ -53,7 +53,7 @@ This is the most reported problem with the skill, and it is not fixed. Claude Co
 
 **Its sub-agents keep invoking `/code-review` again and spawn more agents.**
 
-Known open bug, reproduced by several people and in more than one harness. The Standards and Spec prompts do not forbid delegation, so a sub-agent can rediscover the skill and fan out again. One report reached 50-plus agents. The fix people have applied on forks is one line appended to both sub-agent briefs: "Do not invoke `/code-review` or spawn additional agents — perform this review directly." Some prefer to handle it at the harness level so every skill inherits the guard. Neither is in the shipped skill yet. If you run this unattended, watch the agent count.
+This was an earlier runaway-recursion bug reproduced across more than one harness (one report reached 50-plus agents) when the sub-agent prompts did not forbid delegation. Both the Standards and Spec briefs now include an explicit recursion guard: "Do not invoke code-review or spawn further sub-agents; review directly." If you maintain a custom fork or wrapper prompt, keep that guard intact.
 
 **Should I run it in the same session that wrote the code?**
 
@@ -79,7 +79,8 @@ No. It diffs `<fixed-point>...HEAD`, three-dot, which is measured from the merge
 
 - It refuses to start on a bad ref or an empty diff, before any sub-agent is spawned.
 - The report arrives as two separate blocks under `## Standards` and `## Spec`, not one merged list.
-- Every Standards finding names either a rule in one of your repo's files or one of the twelve smells, with the hunk quoted; every Spec finding quotes a line of the spec.
+- Every Standards finding names either a rule in one of your repo's files, one of the twelve smells, or a diff-hygiene rule (unexplained suppression/cast, drive-by edit, unsynced default config), with the hunk quoted; every Spec finding quotes a line of the spec.
+- Both sub-agents review directly without invoking `code-review` again or spawning further sub-agents.
 - The closing summary gives a worst issue per axis and declines to pick an overall winner.
 - With no spec available, the Spec block says so instead of listing requirements it inferred from the code.
 
