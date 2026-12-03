@@ -74,6 +74,7 @@ Two disciplines for not fooling yourself, and one for not fooling yourself twice
 
 - **`/verifying-claims`**: don't state it until you can show it. Which source is ground truth, why "no error thrown" and "the container is up" prove nothing, running a control that is supposed to fail before trusting a measurement, and the two checks any number has to pass before it goes in a document.
 - **`/testing-hypotheses`**: deciding whether an *effect* is real rather than whether a fact is true. Permutation and holdout controls, the small-sample traps that invert once you look at the full population, and a verdict vocabulary so a closed question stays closed.
+- **`/agent-behavior`**: measuring and A/B-testing how an agent talks (sycophancy, verbosity, AI writing tells, humor, over-refusal on legitimate work) across Claude Code, Codex, and Antigravity transcripts and live probes, guarded by checkable correctness prompts. Reach for it when editing global voice rules or comparing harnesses.
 - **`/research-log`**: where those verdicts live. A status doc plus an index that records what was refuted and why, so a long investigation stops re-litigating ground it already covered. Reach for it once work spans sessions or people.
 
 ## Shipping

@@ -20,6 +20,7 @@
   ],
   "skills": [
     "./skills/engineering/acid-transactions",
+    "./skills/engineering/agent-behavior",
     "./skills/engineering/ask-denny",
     "./skills/engineering/cmdb-sync",
     "./skills/engineering/code-review",
