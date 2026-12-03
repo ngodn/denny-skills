@@ -26,6 +26,7 @@ class LaneWatcher:
         self.label = label.upper()
         self.current = ''
         self.agy_text = {}  # agy streams a reply in pieces per step
+        self.refused = False  # a safety refusal was already reported from the assistant message
         self._emit = emit or (lambda line: print(line, flush=True))
         self._dispatch = {'codex': self.codex, 'claude': self.claude, 'agy': self.agy}[vendor]
 
@@ -53,7 +54,13 @@ class LaneWatcher:
     def claude(self, e):
         t = e.get('type')
         if t == 'assistant':
-            for c in e.get('message', {}).get('content', []):
+            msg = e.get('message', {})
+            if msg.get('stop_reason') == 'refusal':
+                d = msg.get('stop_details') or {}
+                self.refused = True
+                self.say(f"REFUSED by Anthropic's safeguards (category {d.get('category') or 'unknown'}): "
+                         'reroute this step, do not resume with a reworded brief')
+            for c in msg.get('content', []):
                 if c.get('type') == 'text' and c.get('text', '').strip():
                     self.say('says: ' + c['text'])
                 elif c.get('type') == 'tool_use':
@@ -63,8 +70,13 @@ class LaneWatcher:
             for c in e.get('message', {}).get('content', []) or []:
                 if isinstance(c, dict) and c.get('type') == 'tool_result' and c.get('is_error'):
                     self.failed(self.current, 'error')
-        elif t == 'result' and e.get('is_error'):
-            self.say('ERROR: ' + str(e.get('result', ''))[:300])
+        elif t == 'result':
+            stops = e.get('safety_stops') or 0
+            if not self.refused and (e.get('stop_reason') == 'refusal' or stops):
+                self.say(f'REFUSED by safeguards ({stops or 1} safety stop(s) this turn): '
+                         'reroute this step, do not resume with a reworded brief')
+            if e.get('is_error'):
+                self.say('ERROR: ' + str(e.get('result', ''))[:300])
 
     def agy(self, e):
         if e.get('event') == 'result':

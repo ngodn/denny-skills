@@ -16,12 +16,13 @@
 # the lane's last run. Otherwise it resumes, and asks a large lane to bring its handoff file up to date so the
 # next wake can be a fresh one. LANE_FRESH_ABOVE=0 always resumes. A lane idle for more than LANE_CACHE_TTL
 # seconds (default 3600) has lost its prompt cache and would pay for its whole session again, so the threshold
-# drops to LANE_FRESH_ABOVE_COLD (default 120000) for that wake.
+# drops to LANE_FRESH_ABOVE_COLD (default 120000) for that wake. A Haiku lane uses LANE_FRESH_ABOVE_HAIKU
+# (default 90000) when that is lower: Haiku 5.5 bills a request over 100K prompt tokens at five times its rate.
 #
 # Model, effort and extra folders come from the lane's newest run folder; LANE_MODEL and LANE_EFFORT override.
 # Each command prints what it did and the run it started. It returns at once: the lane runs as its own unit.
 set -u
-usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; }
 case "${1:-}" in
   -h|--help|help) usage; exit 0 ;;
   "") echo "usage: lane_handoff.sh path|ask|restart|wake <root> <lane> [message]" >&2; exit 2 ;;
@@ -103,6 +104,11 @@ case "$CMD" in
     # a fresh restart wins at a much smaller size.
     idle=$(( $(date +%s) - $(stat -c %Y "$run/events.jsonl" 2>/dev/null || date +%s) ))
     if [ "$FRESH_ABOVE" -gt "$COLD_ABOVE" ] && [ "$idle" -gt "$CACHE_TTL" ]; then FRESH_ABOVE="$COLD_ABOVE"; fi
+    # Haiku 5.5 bills a whole request at five times its rate once the prompt passes 100K tokens.
+    case "$(from_runs model.txt | awk '{print $1}')" in
+      haiku|claude-haiku*) HAIKU_ABOVE="${LANE_FRESH_ABOVE_HAIKU:-90000}"
+        if [ "$FRESH_ABOVE" -gt "$HAIKU_ABOVE" ]; then FRESH_ABOVE="$HAIKU_ABOVE"; fi ;;
+    esac
     if [ "$FRESH_ABOVE" -gt 0 ] && [ "${size:-0}" -gt "$FRESH_ABOVE" ] && [ -s "$HANDOFF" ] \
         && [ "$HANDOFF" -nt "$run/prompt.md" ]; then
       echo "$LANE: session ${size} tokens, handoff is current: fresh restart"

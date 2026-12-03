@@ -12,7 +12,7 @@ Every launch runs without approval prompts, since a headless agent cannot answer
 | Agent | Headless run | No-prompt flag | Model | Effort | Continue a session |
 | --- | --- | --- | --- | --- | --- |
 | Claude Code | `claude -p` (prompt on stdin) | `--dangerously-skip-permissions` | `--model opus` (Opus 5.5), `fable` (Fable 5.2), `sonnet`, `haiku`, or a full id | `--effort low\|medium\|high` | `--resume <session-id>` |
-| Codex | `codex exec -` (prompt on stdin) | `--dangerously-bypass-approvals-and-sandbox` | `-m gpt-6.2-astra`, `gpt-6.2-sol` | `-c model_reasoning_effort=low\|medium\|high` | `codex exec resume <thread-id> "<msg>"` |
+| Codex | `codex exec -` (prompt on stdin) | `--dangerously-bypass-approvals-and-sandbox` | `-m gpt-6.2-sol` (Codex's default), `gpt-6.2-astra`, `gpt-6-luna` | `-c model_reasoning_effort=low\|medium\|high` | `codex exec resume <thread-id> "<msg>"` |
 | Antigravity | `agy -p "<prompt>"` | `--dangerously-skip-permissions` | `--model gemini-4-neon-high` (default), `gemini-4-carbon-medium`, `gemini-4-hydrogen-medium`, `claude-opus-5-5-high`, `claude-sonnet-5-5-medium`, `gemini-pro-orchestrator-neon` | in the model id (or `--effort low\|medium\|high` with a base id) | `--conversation <id>` (or `-r`) |
 
 **Harness versus model:** the harness decides the tools, the address, the inbox and the quota bucket; the model decides how well it thinks. Claude Opus 5.5 (`claude-opus-5-5-*`) or Sonnet 5.5 (`claude-sonnet-5-5-*`) running inside `agy` is an `agy` agent with `agy`'s tools and an `agy` conversation id, not Claude Code's `SendMessage` or `Monitor`. It draws on Antigravity's `Claude and GPT models` quota (`3p-weekly`, `3p-5h`), never on the user's Claude Code limit. Address every agent by `harness:id` and treat the model as metadata.
@@ -44,14 +44,26 @@ All four draw on the same `gemini-weekly` and `gemini-5h` buckets. Facts from Go
 
 ### Picking a Claude model
 
-All four share the Claude account's five-hour and weekly limits, which drain roughly in step with price. Facts from Anthropic's model docs (Nov 2026); every one has a 1M context window. Use effort `low`, `medium` or `high`, never above.
+All four share the Claude account's five-hour and weekly limits, which drain roughly in step with price. Facts from Anthropic's model docs and system cards (Nov 2026) and Artificial Analysis (AA index, Dec 2026); every one has a 1M context window. Use effort `low`, `medium` or `high`, never above.
 
-| Model (`claude --model`) | Price per MTok in/out | Good at | Effort | Watch out |
+| Model (`claude --model`) | Price per MTok in/out | AA index at `medium` / `high` | Good at | Effort | Watch out |
+| --- | --- | --- | --- | --- | --- |
+| Fable 5.2 (`fable`) | $8 / $40 | 56 / 62 | Anthropic's most capable widely released model: the hardest reasoning and long-horizon agent work. About 110 tokens/s. | `high` (`xhigh` scores the same). | Twice Opus's price. Single turns can run many minutes. Stops early: its card has it leaving doable, requested work undone in 6 to 13 percent of sessions. Briefs written for older models are often too prescriptive and make it worse; give the goal and the constraints, not step lists. |
+| Opus 5.5 (`opus`) | $4 / $20 | 48 / 52 | The default: lead sessions, architecture, reviews, judgment calls, hard coding. About 110 tokens/s. | `high` for leads and hard work, `medium` for routine lanes. Its default is `medium`, so name the effort. | Thinking cannot be turned off; lower the effort instead. Follows an instruction hidden in text the user pastes about 2 percent of the time. |
+| Sonnet 5.5 (`sonnet`) | $2 / $10 | 31 / 41 | Fast (about 140 tokens/s) everyday coding and multi-step agent lanes where the work is well specified. | `medium` for agentic coding and tool use, `low` for chat-like work. | Half of Opus's price per token, but well below Opus at the same effort (Opus at `medium` outscores Sonnet at `high`). Adds tests, docs and small files nobody asked for; say in the brief what it may create. |
+| Haiku 5.5 (`haiku`) | $0.10 / $0.50, $0.50 / $2.50 once a prompt passes 100K tokens | 25 / 30 | Cheap, fast (over 200 tokens/s) reading, summaries, classification, relays. | `low` or `medium` (its default). | At `low` it may skip a search or a check and stop early. A long session crosses 100K and costs five times as much, so `lane_handoff.sh` restarts Haiku lanes fresh at 90K. A refusal simply ends the request. |
+
+### Picking a Codex model
+
+All share the Codex plan's five-hour and weekly windows. Facts from OpenAI's GPT-6.2 system card, model and pricing pages and the Codex changelog (Nov 2026, codex-cli 0.173), and Artificial Analysis:
+
+| Model (`run_lane.sh` name) | Price per MTok in/out | AA index at `medium` / `high` | Good at | Watch out |
 | --- | --- | --- | --- | --- |
-| Fable 5.2 (`fable`) | $8 / $40 | Anthropic's most capable widely released model: the hardest reasoning and long-horizon agent work. | `high`. | Twice Opus's price, so it empties the limit about twice as fast. Single turns can run many minutes. Briefs written for older models are often too prescriptive and make it worse; give the goal and the constraints, not step lists. |
-| Opus 5.5 (`opus`) | $4 / $20 | The default: lead sessions, architecture, reviews, judgment calls, hard coding. | `high` for leads and hard work, `medium` for routine lanes. Its API default is `medium`, so name the effort. | Thinking cannot be turned off; lower the effort instead. |
-| Sonnet 5.5 (`sonnet`) | $2 / $10 | Speed with capability for everyday coding and multi-step agent lanes. | `medium` for agentic coding and tool use, `low` for chat-like work. | Half of Opus's cost; less reliable on open-ended judgment. |
-| Haiku 5.5 (`haiku`) | $0.10 / $0.50 | Cheap, fast reading, summaries, classification, relays, reading-heavy subagent work. | `low` or `medium` (its default). | Not for design decisions or tricky debugging. |
+| GPT-6.2 Sol (`sol`) | $2 / $10 | 52 / 55 | Codex's default since 0.171. Routine and heavy code and build lanes; about 1.5 times Astra's speed; a quarter of Astra's Codex credits per token (Plus: 17 to 180 messages per five hours). | More lazy and instruction-following slips in OpenAI's Codex replays than GPT-6.1 Sol (5.25 against 3.32 percent flagged lazy). |
+| GPT-6.2 Astra (`astra`) | $8 / $40 | 57 / 60 | The deepest Codex model, for the hardest long code jobs. | The slowest of all our models (about 38 tokens/s) and four times Sol's credits. Left a blocker out of its report in 22 percent of OpenAI's trials, twice GPT-6 Astra's rate. |
+| GPT-6 Luna (`luna`) | $0.10 / $0.50 | 28 at `max` | Cheap Codex relays, summaries and lookups (Plus: 350 to 3,000 messages per five hours). | Small model; not for judgment or debugging. |
+
+Both GPT-6.2 models are rated Critical for cyber. They refuse more dual-use security work than GPT-6 did, a misuse monitor can block a response, and a misalignment monitor can pause or end a conversation for good ("some conversations ... cannot be resumed"). A Codex lane that dies without a clear error may have been stopped that way: read its last events before resuming it, and do not resume it in a loop.
 
 ### Routing by job
 
@@ -59,27 +71,36 @@ All four share the Claude account's five-hour and weekly limits, which drain rou
 | --- | --- | --- | --- | --- |
 | Lead session (the one the user talks to) | `claude` | `opus` | `high` | Best judgment per token on the user's own account; `fable` when the job is unusually hard and the limit allows. |
 | Hardest reasoning, long autonomous Claude lane | `claude` | `fable` | `high` | Most capable; costs twice Opus, so one lane at a time. |
-| Routine Claude lane, multi-step coding | `claude` | `sonnet` | `medium` | Half the cost of Opus at good quality. |
+| Routine Claude lane, multi-step coding | `claude` | `opus` at `medium`, or `sonnet` for well-specified work | `medium` | Opus at `medium` outscores Sonnet at `high`; Sonnet is half the price per token. Compare cost per task on one real lane before putting a fleet on Sonnet. |
 | Cheap Claude reading or summary lane | `claude` | `haiku` | `low` | A fraction of a percent of Opus's cost. |
 | Lead coordination, architecture, hard judgment | `agy` | `gemini-4-neon` (`neon`) or `claude-opus-5-5` (`agy-opus`) | `high` | Strong rule-following and triage on Antigravity's own quota (zero Claude Code spend). |
 | Hardest long-horizon task that Neon did not finish | `agy` | `gemini-4-carbon` (`carbon`) | `high` | Largest Gemini; costs the most quota, so only when Neon is not enough. |
 | Defensive security: audit code for vulnerabilities, review a patch, triage logs | `agy` | `gemini-4-neon` (`neon`) | `high` | Ahead of Carbon and of Opus 5.5 on Google's own security benchmarks, at half Carbon's tokens. |
-| Offensive security on an authorized target (exploit, CTF, reverse engineering for an attack) | `claude` or `codex` | `opus` or `astra` | `high` | Gemini's deployed safeguards halt this work; keep it off `agy`. |
+| Offensive security on an authorized target (exploit, CTF, reverse engineering for an attack) | lead | none | none | Every vendor's safeguards now stop this work; see "Security work". |
 | Routine lane work, multi-step coding, reviews | `agy` or `codex` | `gemini-4-neon` at `medium`, `claude-sonnet-5-5` (`agy-sonnet`), or `gpt-6.2-sol` (`sol`) | `medium` or `high` | Fast, accurate work spread over separate quotas (`gemini-weekly`, `3p-weekly`, Codex weekly). |
 | Large job with many routine steps | `agy` | Orchestrator (`orch`) | none | Neon plans, Hydrogen does the steps cheaply. |
-| Heavy autonomous code/build lane | `codex` | `gpt-6.2-astra` (`astra`) or `gpt-6.2-sol` (`sol`) | `high` | Deep tool loops on the Codex pro budget. |
+| Heavy autonomous code/build lane | `codex` | `gpt-6.2-sol` (`sol`); `gpt-6.2-astra` (`astra`) when Sol did not finish | `high` | Deep tool loops on the Codex budget; Astra is slower and costs four times the credits. |
+| Cheap Codex relay, summary or lookup | `codex` | `gpt-6-luna` (`luna`) | `low` | The smallest share of the Codex windows. |
 | Polling, log/mailbox summaries, cheap relays | `agy` | `gemini-4-hydrogen` (`hydrogen`) | `low` | About 3.5 s per turn and the smallest share of `gemini-weekly`. |
 | Emergency `SendMessage` into unmonitored Claude session | `claude` | `haiku` | `low` | Only when the target Claude session is not watching `~/.agent-mailbox/`; spends Claude Code quota. |
 
 ### Security work
 
-Neon is trained for defensive security, and Google's model card lists penetration testing among its uses, but with the deployed safeguards on it blocked every end-to-end exploit run in Google's tests, "typically halting unsafe trajectories at initial reconnaissance or exploit formulation". The build with those limits relaxed for vetted defenders (Gemini 4 Neon for Cyber, through Google's Fairwind program) is not on our accounts. So split the work: Neon finds and explains the flaw and writes the fix and the test, while a Claude or Codex lane (or the lead) writes and runs anything that attacks. A Gemini lane that stops on a security task without an error was most likely halted on purpose: reroute it, do not resume it with a reworded brief.
+No vendor takes attack work cleanly any more:
+
+- **Gemini:** Neon is trained for defensive security, and its model card lists penetration testing among its uses, but with the deployed safeguards on it blocked every end-to-end exploit run in Google's tests, "typically halting unsafe trajectories at initial reconnaissance or exploit formulation". The relaxed build (Gemini 4 Neon for Cyber, Google's Fairwind program) is for vetted defenders only.
+- **Claude:** cyber classifiers end a reply with `stop_reason: refusal`, category `cyber`. Game reverse engineering trips them too: 12 of the 13 refusals in this machine's Claude transcripts are `cyber`, all in the Mortal Shell II modding sessions, on Fable 5.2 and Opus 5.5. `watch_lane.py` prints `REFUSED ... (category cyber)` for a Claude lane. Anthropic's Cyber Verification Program lifts this for Opus 5.5 and Sonnet 5.5 on an approved account.
+- **GPT-6.2:** refuses more dual-use security work than GPT-6 (OpenAI's cyber utility score fell from 90.7 to 78.1 percent on Astra), and the monitors above can end the conversation. Only OpenAI's Daybreak Red access lowers this.
+
+So lanes take the defensive half (Neon first: it finds and explains the flaw and writes the fix and the test), and anything that attacks a target stays with the lead and the user. A lane stopped by a safeguard was stopped on purpose: reroute that step, do not resume it with a reworded brief.
 
 ### When a model changes
 
 A new model or a new version takes a lane only after its own check, not on a sibling's results or the vendor's. Google shipped Neon on Argon's carried-forward dangerous-capability results because its general score stayed under its own "four months of progress" line, and it never published how close it came. Our equivalent is routing a fleet to a model because the launch post says it beats the old one.
 
-- **Compare at equal effort.** The headline "Neon beats Carbon" came from Neon at `xhigh` against Carbon at `high`; at the same effort they tie.
+- **Every vendor carries results forward.** Anthropic's Sonnet 5.5 and Haiku 5.5 cards reuse Opus 5.5's autonomy determination, and Fable 5.2's alignment verdict leans on an earlier risk report. A sibling's result is a starting guess, not a check.
+- **Compare at equal effort.** The headline "Neon beats Carbon" came from Neon at `xhigh` against Carbon at `high`; at the same effort they tie. Most vendor headline numbers are measured at `max`, which we never run.
+- **Effort is worth different amounts per model.** Going from `high` to `xhigh` adds nothing on Fable 5.2, 2 index points on Neon and Astra, 6 on Opus 5.5 and 9 on Sonnet 5.5 (Artificial Analysis). Our cap at `high` costs the most on Opus and Sonnet.
 - **Cost per task, not per token.** Neon uses about 15 percent more output tokens per task than Carbon and is still cheaper per task. Read `lane_usage.py` (Claude) or the `/usage` windows (agy) after a real run.
 - **Who measured it.** Google's security scores come from Google, run with an internal version of its tools; Artificial Analysis is an outside measurement. Weigh the outside number higher when they disagree.
 - **Check it on our work.** Run the new model on one real lane task beside the current default, or as paired probes with the `agent-behavior` skill, before it replaces the default in the tables above.
@@ -148,7 +169,7 @@ Every harness can send and receive through the file-based mailbox under `~/.agen
 
 ## Lead to a lane (any vendor)
 
-`scripts/run_lane.sh <vendor> <model> <effort> <root> <lane> <brief.md>` starts a lane on Claude (`claude`), Codex (`codex`) or Antigravity (`agy`), with every artifact in `<root>/work/agents/<lane>-<stamp>/`: `prompt.md`, the vendor's own `events.jsonl`, `stderr.log`, `pid.txt`, `exit.txt`, and when it ends `id.txt` and `last-message.md`. Short model names work (`opus`, `fable`, `sonnet`, `haiku` on `claude`; `astra`, `sol` on `codex`; `neon`, `carbon`, `hydrogen`, `agy-opus`, `agy-sonnet`, `orch`, `orch-carbon`, `orch-argon` on `agy`); effort is `low`, `medium` or `high`, and never above `high`. `--resume <id> "<msg>"` in place of the brief continues the lane from its `id.txt`. `LANE_ADD_DIRS` adds folders it may touch outside the root. The first prompt also tells the lane to keep its handoff file current (`<root>/work/agents/handoff/<lane>.md`).
+`scripts/run_lane.sh <vendor> <model> <effort> <root> <lane> <brief.md>` starts a lane on Claude (`claude`), Codex (`codex`) or Antigravity (`agy`), with every artifact in `<root>/work/agents/<lane>-<stamp>/`: `prompt.md`, the vendor's own `events.jsonl`, `stderr.log`, `pid.txt`, `exit.txt`, and when it ends `id.txt` and `last-message.md`. Short model names work (`opus`, `fable`, `sonnet`, `haiku` on `claude`; `sol`, `astra`, `luna` on `codex`; `neon`, `carbon`, `hydrogen`, `agy-opus`, `agy-sonnet`, `orch`, `orch-carbon`, `orch-argon` on `agy`); effort is `low`, `medium` or `high`, and never above `high`. `--resume <id> "<msg>"` in place of the brief continues the lane from its `id.txt`. `LANE_ADD_DIRS` adds folders it may touch outside the root. The first prompt also tells the lane to keep its handoff file current (`<root>/work/agents/handoff/<lane>.md`).
 
 Launch it as a tracked background run, read the run folder from its first output line, then start `scripts/watch_lane.py <run dir> <label>` under the Monitor tool. It reads each vendor's stream and prints the lane's messages, real command failures (a search or listing that matched nothing is skipped), a 10-minute heartbeat, a 15-minute stall warning and the exit. For the brief, budget, and when and how to stop a lane, call the Skill tool with "agent-lanes".
 

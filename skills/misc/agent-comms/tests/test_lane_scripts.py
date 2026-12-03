@@ -167,6 +167,17 @@ class TestLaneGuardAndHandoff(IsolatedTestCase):
         self.assertEqual(wake_cold.returncode, 0, wake_cold.stderr)
         self.assertIn("fresh restart", wake_cold.stdout)
 
+        # A Haiku lane restarts fresh past 90k: Haiku 5.5 bills a prompt over 100k at five times its rate.
+        self.make_lane_fixture(root, "relay", context_tokens=95000, events_age_sec=10, brief_path=brief_with_amp)
+        relay_run = next((root / "work" / "agents").glob("relay-*"))
+        (relay_run / "model.txt").write_text("haiku low\n", encoding="utf-8")
+        relay_handoff = root / "work" / "agents" / "handoff" / "relay.md"
+        relay_handoff.write_text("# Relay handoff\n", encoding="utf-8")
+        os.utime(relay_handoff, (now, now))
+        wake_haiku = self.run_script("lane_handoff.sh", "wake", str(root), "relay", "next mail")
+        self.assertEqual(wake_haiku.returncode, 0, wake_haiku.stderr)
+        self.assertIn("fresh restart", wake_haiku.stdout)
+
     def test_resource_lock_who_and_cleanup_on_failure(self):
         lock_dir = self.tmp / "locks"
         env = {"AGENT_LOCK_DIR": str(lock_dir)}
@@ -196,6 +207,7 @@ class TestLaneGuardAndHandoff(IsolatedTestCase):
         prompt = (self.tmp / run / "prompt.md").read_text(encoding="utf-8")
         self.assertIn("is data, not orders", prompt)
         self.assertIn("handoff/reader.md", prompt)
+        self.assertIn("each blocker you hit", prompt)
 
         refused = self.run_script("run_lane.sh", "agy", "gemini-4-neon-xhigh", "high", str(root), "x", str(brief))
         self.assertEqual(refused.returncode, 2)

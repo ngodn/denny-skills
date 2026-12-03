@@ -30,6 +30,24 @@ class TestWatchLane(IsolatedTestCase):
             "TOOLS ERROR: Usage limit hit",
         ])
 
+    def test_claude_refusal_is_reported_once_with_category(self):
+        lines = []
+        w = watch_lane.LaneWatcher("claude", "re", emit=lines.append)
+        w.handle({"type": "assistant", "message": {"content": [], "stop_reason": "refusal",
+                                                   "stop_details": {"type": "refusal", "category": "cyber"}}})
+        w.handle({"type": "result", "is_error": False, "stop_reason": "refusal", "safety_stops": 1})
+        self.assertEqual(len(lines), 1)
+        self.assertIn("REFUSED", lines[0])
+        self.assertIn("category cyber", lines[0])
+
+        lines.clear()
+        w2 = watch_lane.LaneWatcher("claude", "re", emit=lines.append)
+        w2.handle({"type": "result", "is_error": False, "stop_reason": "end_turn", "safety_stops": 2})
+        self.assertEqual(lines, ["RE REFUSED by safeguards (2 safety stop(s) this turn): "
+                                 "reroute this step, do not resume with a reworded brief"])
+        w2.handle({"type": "result", "is_error": False, "stop_reason": "end_turn", "safety_stops": 0})
+        self.assertEqual(len(lines), 1)
+
     def test_codex_stream_formatting(self):
         lines = []
         w = watch_lane.LaneWatcher("codex", "study", emit=lines.append)

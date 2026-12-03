@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What the lanes cost: the account's usage windows and each Claude lane's session size.
 
-usage: lane_usage.py [<root>...] [--json] [--line] [--fresh-above TOKENS] [--days N]
+usage: lane_usage.py [<root>...] [--json] [--line] [--fresh-above TOKENS] [--fresh-above-haiku TOKENS] [--days N]
        lane_usage.py [<root>...] --check FIVE_HOUR WEEK     exit 1 when either window is at or over its fraction
        lane_usage.py --context <run folder>                 print one run's session size in tokens
 
@@ -14,7 +14,8 @@ newer (`$CLAUDE_CONFIG_DIR/.claude.json` for a session on another account). A fr
 The session size is what a lane re-reads on every request: the input, cache-read and cache-write tokens of its
 last assistant message. `run $` is what the newest run cost at list price. `wake` is the cache the first request of the run had to write again, which is what a
 wake costs after the cache has expired. A lane above --fresh-above (default 250000) is cheaper to restart
-fresh from its handoff file than to resume (lane_handoff.sh).
+fresh from its handoff file than to resume (lane_handoff.sh); a Haiku lane above --fresh-above-haiku (default
+90000), since Haiku 5.5 bills a request over 100K prompt tokens at five times its rate.
 
 <root> defaults to the current folder; lanes are read from <root>/work/agents/<lane>-<stamp>/.
 """
@@ -169,6 +170,8 @@ def main():
     p.add_argument("--json", action="store_true")
     p.add_argument("--line", action="store_true", help="one line, for a watcher's heartbeat")
     p.add_argument("--fresh-above", type=int, default=250000)
+    p.add_argument("--fresh-above-haiku", type=int, default=90000,
+                   help="threshold for Haiku lanes, which pay five times the rate once a prompt passes 100K tokens")
     p.add_argument("--days", type=float, default=7.0, help="leave out lanes whose newest run is older")
     p.add_argument("--check", nargs=2, type=float, metavar=("FIVE_HOUR", "WEEK"))
     p.add_argument("--context", metavar="RUN")
@@ -203,7 +206,10 @@ def main():
     age = f", read {round((time.time() - at) / 60)} min ago" if at else ""
     head = (f"five-hour {pct(five)} (resets {(windows.get('five_hour') or {}).get('resets') or '?'}), "
             f"week {pct(week)} (resets {(windows.get('seven_day') or {}).get('resets') or '?'}){age}")
-    big = [r["lane"] for r in rows if (r["context"] or 0) > a.fresh_above]
+    def limit(r):
+        return a.fresh_above_haiku if r["model"].split()[:1] and "haiku" in r["model"].split()[0] else a.fresh_above
+
+    big = [r["lane"] for r in rows if (r["context"] or 0) > limit(r)]
     if a.line:
         print(head + (f"; restart fresh: {' '.join(big)}" if big else ""))
         return 0
@@ -213,7 +219,7 @@ def main():
         ctx = "?" if r["context"] is None else f"{r['context'] // 1000}k"
         wake = "?" if r["wake"] is None else f"{r['wake'] // 1000}k"
         cost = "" if r["cost"] is None else f"  run ${r['cost']:.2f}"
-        flag = "  <- restart fresh from its handoff" if (r["context"] or 0) > a.fresh_above else ""
+        flag = "  <- restart fresh from its handoff" if (r["context"] or 0) > limit(r) else ""
         print(f"  {r['lane']:<28} {mark:<8} {r['model']:<12} session {ctx:>6}  wake {wake:>6}{cost}{flag}")
     return 0
 
