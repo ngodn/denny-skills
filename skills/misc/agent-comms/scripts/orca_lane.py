@@ -183,10 +183,18 @@ def watch(run, handle, lane):
 
 def main():
     a = sys.argv[1:]
-    if len(a) < 4 or a[0] not in ("start", "resume", "attach"):
+    if any(x in ("-h", "--help") for x in a) or (a and a[0] == "help"):
         print(__doc__.strip())
+        sys.exit(0)
+    if not a or a[0] not in ("start", "resume", "attach"):
+        sys.stderr.write(__doc__.strip() + "\n")
         sys.exit(2)
-    mode, run = a[0], a[1]
+    mode = a[0]
+    need = 7 if mode == "start" else 4
+    if len(a) < need:
+        sys.stderr.write(__doc__.strip() + "\n")
+        sys.exit(2)
+    run = a[1]
     put(run, "pid.txt", os.getpid())
     if mode == "start":
         vendor, model, effort, root, lane = a[2:7]

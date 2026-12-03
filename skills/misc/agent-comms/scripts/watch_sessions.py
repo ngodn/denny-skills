@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Watch live Claude Code sessions and print one line per event worth reporting: a question waiting
 on the user, a turn ending (with its last message), a session appearing or exiting. Lines are
 labelled with the chat title the user sees on the tab. Run under the Monitor tool.
@@ -7,12 +8,11 @@ Usage: watch_sessions.py [cwd] [--stall-minutes N]
                     work process running under it (it said "I'll do X later" and nothing is
                     scheduled). Flags once per idle stretch."""
 import glob, json, os, subprocess, sys, time
+sys.dont_write_bytecode = True
 SESS = os.path.expanduser("~/.claude/sessions")
-_args = [a for a in sys.argv[1:]]
 STALL = None
-if "--stall-minutes" in _args:
-    i = _args.index("--stall-minutes"); STALL = float(_args[i + 1]) * 60; del _args[i:i + 2]
-CWD = os.path.abspath(os.path.expanduser(_args[0])) if _args else None
+CWD = None
+ME = None
 # Long-lived helpers every session has; they are not "work".
 IDLE_HELPERS = ("mcp-for-blender", "chrome-devtools-mcp", "rea-agents", "mcp", "uv tool", "npm exec", "npx")
 
@@ -47,7 +47,6 @@ def own_session_pid():
             return None
     return None
 
-ME = own_session_pid()
 
 def claude_dirs():
     # ~/.claude plus claude-profiles accounts (~/development/claude-profiles)
@@ -164,11 +163,75 @@ def read_new(s):
                     say(f"[{label(s)}] ASKS YOU: {clip(q.get('question',''), 500)} OPTIONS: {opts}")
 
 started = False
-scan(); started = True
-say("watching: " + ", ".join(f"{label(v)} ({v['status']})" for v in st.values()))
-while True:
-    time.sleep(5)
+
+
+def exception_message(err):
+    cur = err
+    seen = set()
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        msg = str(cur).strip()
+        if msg:
+            return msg
+        cur = cur.__cause__ or cur.__context__
+    return type(err).__name__
+
+
+def parse_args(argv):
+    stall = None
+    pos = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-h", "--help"):
+            print(__doc__.strip())
+            sys.exit(0)
+        elif a == "--stall-minutes":
+            if i + 1 >= len(argv):
+                sys.stderr.write("watch_sessions.py: --stall-minutes requires a number\n")
+                sys.stderr.write("Usage: watch_sessions.py [cwd] [--stall-minutes N]\n")
+                sys.exit(2)
+            try:
+                val = float(argv[i + 1])
+                if val <= 0:
+                    raise ValueError
+            except ValueError:
+                sys.stderr.write(f"watch_sessions.py: --stall-minutes must be a positive number, got {argv[i + 1]!r}\n")
+                sys.exit(2)
+            stall = val * 60
+            i += 2
+        elif a.startswith("-"):
+            sys.stderr.write(f"watch_sessions.py: unknown option {a!r}\n")
+            sys.stderr.write("Usage: watch_sessions.py [cwd] [--stall-minutes N]\n")
+            sys.exit(2)
+        else:
+            pos.append(a)
+            i += 1
+    if len(pos) > 1:
+        sys.stderr.write("Usage: watch_sessions.py [cwd] [--stall-minutes N]\n")
+        sys.exit(2)
+    cwd = os.path.abspath(os.path.expanduser(pos[0])) if pos else None
+    return cwd, stall
+
+
+def main(argv=None):
+    global CWD, STALL, ME, started
+    CWD, STALL = parse_args(sys.argv[1:] if argv is None else argv)
+    ME = own_session_pid()
+    started = False
+    scan()
+    started = True
+    say("watching: " + ", ".join(f"{label(v)} ({v['status']})" for v in st.values()))
     try:
-        scan()
-    except Exception as e:
-        say(f"watcher error: {e}")
+        while True:
+            time.sleep(5)
+            try:
+                scan()
+            except Exception as e:
+                say(f"watcher error: {exception_message(e)}")
+    except KeyboardInterrupt:
+        sys.exit(130)
+
+
+if __name__ == "__main__":
+    main()

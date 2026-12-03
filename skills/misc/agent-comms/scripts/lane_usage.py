@@ -37,8 +37,10 @@ def events(run, tail_bytes=None):
         with open(path, "rb") as f:
             if tail_bytes:
                 f.seek(0, 2)
-                f.seek(max(0, f.tell() - tail_bytes))
-                f.readline()
+                pos = max(0, f.tell() - tail_bytes)
+                f.seek(pos)
+                if pos > 0:
+                    f.readline()
             for raw in f:
                 try:
                     yield json.loads(raw)

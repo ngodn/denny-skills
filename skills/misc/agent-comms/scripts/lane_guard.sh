@@ -22,12 +22,25 @@
 #   systemd-run --user --unit=lane-guard --slice=background.slice --collect --quiet \
 #     --setenv=PATH="$PATH" --setenv=HOME="$HOME" <this script> watch <root> --mail <lead>
 set -u
+usage() { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; }
+case "${1:-}" in
+  -h|--help|help) usage; exit 0 ;;
+  "") echo "usage: lane_guard.sh arm|disarm|status|watch <root> ..." >&2; exit 2 ;;
+esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
-CMD="${1:?usage: lane_guard.sh arm|disarm|status|watch <root> ...}"
-ROOT="$(cd "${2:?root}" && pwd -P)" || exit 2
+CMD="$1"
+case "$CMD" in
+  arm|disarm|status|watch) ;;
+  *) echo "usage: lane_guard.sh arm|disarm|status|watch <root> ..." >&2; exit 2 ;;
+esac
+case "${2:-}" in
+  -h|--help) usage; exit 0 ;;
+  "") echo "lane_guard.sh $CMD: missing <root>" >&2; exit 2 ;;
+esac
+ROOT="$(cd "$2" 2>/dev/null && pwd -P)" || { echo "lane_guard.sh: root directory not found: $2" >&2; exit 2; }
 shift 2
-AG="$ROOT/work/agents"; DIR="$AG/guard"; mkdir -p "$DIR"
-log() { echo "$(date '+%F %T') $*" >> "$DIR/guard.log"; }
+AG="$ROOT/work/agents"; DIR="$AG/guard"
+log() { mkdir -p "$DIR"; echo "$(date '+%F %T') $*" >> "$DIR/guard.log"; }
 
 lane_running() { # <lane>
   systemctl --user list-units "lane-$1-*" --no-legend --plain 2>/dev/null | grep -q running && return 0
@@ -38,11 +51,16 @@ lane_running() { # <lane>
 
 case "$CMD" in
   arm)
-    LANE="${1:?lane}"; shift; FIVE=0.85; WEEK=0.97
+    case "${1:-}" in
+      -h|--help) usage; exit 0 ;;
+      "") echo "lane_guard.sh arm: missing <lane>" >&2; exit 2 ;;
+    esac
+    LANE="$1"; shift; FIVE=0.85; WEEK=0.97
     while [ "$#" -gt 0 ]; do
       case "$1" in
-        --max-five-hour) FIVE="$2"; shift 2 ;;
-        --max-week) WEEK="$2"; shift 2 ;;
+        -h|--help) usage; exit 0 ;;
+        --max-five-hour) [ "$#" -ge 2 ] || { echo "lane_guard.sh arm: --max-five-hour requires a value" >&2; exit 2; }; FIVE="$2"; shift 2 ;;
+        --max-week) [ "$#" -ge 2 ] || { echo "lane_guard.sh arm: --max-week requires a value" >&2; exit 2; }; WEEK="$2"; shift 2 ;;
         --) shift; break ;;
         *) echo "lane_guard.sh arm: unknown argument $1" >&2; exit 2 ;;
       esac
@@ -51,22 +69,35 @@ case "$CMD" in
     if ! out=$(python3 -I "$HERE/lane_usage.py" "$ROOT" --check "$FIVE" "$WEEK"); then
       echo "not armed: $out. Do not start the step; wait for the window to reset." >&2; exit 75
     fi
+    mkdir -p "$DIR"
     { echo "# armed $(date '+%F %T') by $LANE"; printf '%q ' "$@"; echo; } > "$DIR/$LANE.guard"
     echo "armed: $*  ($out)" ;;
 
   disarm)
-    LANE="${1:?lane}"; rm -f "$DIR/$LANE.guard" "$DIR/$LANE.warned"; echo "disarmed" ;;
+    case "${1:-}" in
+      -h|--help) usage; exit 0 ;;
+      "") echo "lane_guard.sh disarm: missing <lane>" >&2; exit 2 ;;
+    esac
+    LANE="$1"; rm -f "$DIR/$LANE.guard" "$DIR/$LANE.warned"; echo "disarmed" ;;
 
   status)
     for f in "$DIR"/*.guard "$DIR"/*.fired "$DIR"/*.failed; do
-      [ -e "$f" ] && echo "$(basename "$f"): $(tail -1 "$f")"
+      if [ -e "$f" ]; then
+        echo "$(basename "$f"): $(tail -1 "$f")"
+      fi
     done ;;
 
   watch)
     MAIL=""; INTERVAL=30
     while [ "$#" -gt 0 ]; do
-      case "$1" in --mail) MAIL="$2"; shift 2 ;; --interval) INTERVAL="$2"; shift 2 ;; *) shift ;; esac
+      case "$1" in
+        -h|--help) usage; exit 0 ;;
+        --mail) [ "$#" -ge 2 ] || { echo "lane_guard.sh watch: --mail requires a value" >&2; exit 2; }; MAIL="$2"; shift 2 ;;
+        --interval) [ "$#" -ge 2 ] || { echo "lane_guard.sh watch: --interval requires a value" >&2; exit 2; }; INTERVAL="$2"; shift 2 ;;
+        *) echo "lane_guard.sh watch: unknown argument $1" >&2; exit 2 ;;
+      esac
     done
+    mkdir -p "$DIR"
     tell() { [ -n "$MAIL" ] && python3 -I "$HERE/mail.py" send "$MAIL" "$1" --from lane-guard >/dev/null 2>&1; log "$1"; }
     while true; do
       for f in "$DIR"/*.guard; do
@@ -94,6 +125,4 @@ case "$CMD" in
       done
       sleep "$INTERVAL"
     done ;;
-
-  *) echo "usage: lane_guard.sh arm|disarm|status|watch <root> ..." >&2; exit 2 ;;
 esac
