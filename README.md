@@ -23,7 +23,7 @@ cd denny-skills
 
 ### 2. Link the skills and install the global rules
 
-One script does both: it links every skill into your agent's skill directory, and installs the team's global instructions file ([templates/CLAUDE.global.md](./templates/CLAUDE.global.md)) as `~/.claude/CLAUDE.md` (and `~/.codex/AGENTS.md` if you have Codex). That file is the other half of "same speed, same habits": writing style, when to ask, research-first, how to pick a language version, privilege escalation. It is copied, not linked, and the script never overwrites one you already have that differs; it tells you to merge instead. Machine-specific notes go in its last section, everything above is team-wide.
+One script does both: it links every skill into your agent's skill directories, creates `~/.config/denny-skills/system.md` for machine-local notes, and installs the team's global instructions ([templates/global/rules.md](./templates/global/rules.md) and [templates/global/voice.md](./templates/global/voice.md)) for Claude Code, Codex, and Antigravity. Those files are the other half of "same speed, same habits": writing style, when to ask, research-first, how to pick a language version, privilege escalation, and multi-agent coordination.
 
 <details>
 <summary><strong>Linux / macOS</strong></summary>
@@ -53,19 +53,37 @@ Creates directory junctions into `%USERPROFILE%\.claude\skills` and `%USERPROFIL
 
 </details>
 
-**Nothing is destroyed silently.** If you already have your own copy of a skill, or a global rules file that differs from the template, the installer copies it into `backup/<timestamp>/` inside the clone before touching anything, and prints the path when it finishes.
+**Nothing is destroyed silently.** If you already have your own copy of a skill, or an unmanaged or hand-edited global instructions file, the installer backs it up into `backup/<timestamp>/` inside the clone, refuses to overwrite a drifted global file, and prints the exact diff command so you can review it.
 
 ```bash
+./scripts/link-skills.sh --check             # read-only status, sizes, and hazard warnings
+./scripts/link-skills.sh --dry-run           # preview every skill and global action
+./scripts/link-skills.sh --migrate-globals   # move existing machine notes to system.md, back up, install
 ./scripts/link-skills.sh --list-backups      # what can be restored
 ./scripts/link-skills.sh --restore <id>      # put one back
 ```
 
 ```powershell
+.\scripts\link-skills.ps1 -Check
+.\scripts\link-skills.ps1 -DryRun
+.\scripts\link-skills.ps1 -MigrateGlobals
 .\scripts\link-skills.ps1 -ListBackups
 .\scripts\link-skills.ps1 -Restore <id>
 ```
 
 `backup/` is gitignored, so your machine's config never leaves your clone.
+
+### Global instructions and machine notes
+
+Team-wide rules stay in git under `templates/global/` (`rules.md` and `voice.md`). Anything specific to one machine (local paths, GPU/display quirks, browser profiles, personal style notes) lives outside git in `~/.config/denny-skills/system.md`. The installer creates that file once from [templates/global/system.md](./templates/global/system.md) and never overwrites it.
+
+| Harness | Target file | How it loads | Notes |
+| --- | --- | --- | --- |
+| Claude Code | `~/.claude/CLAUDE.md` | Native `@` imports (`rules.md`, `voice.md`, `system.md`) | Live on next session; pass `--inline` (`-Inline`) for a concatenated file (e.g. Claude Cowork) |
+| Antigravity (`agy` / App) | `~/.gemini/config/GEMINI.md` (when `~/.gemini` exists) | Native `@[label](path)` includes | Live on next turn; auto-falls back to concatenation if the clone sits outside `$HOME` or `--inline` is set |
+| Codex | `~/.codex/AGENTS.md` (when `~/.codex` exists) | Generated concatenation of all three files | Codex has no include syntax; re-run the installer after editing templates or `system.md` |
+
+The installer stores SHA-256 hashes of files it generated in `~/.config/denny-skills/.managed-hashes.tsv`. Untouched managed files update automatically on re-run (with a backup first); hand-edited or unmanaged files are left alone until you run `--migrate-globals` or `--force-globals`. `--check` and normal installs also warn on common hazards: a non-empty `~/.codex/AGENTS.override.md` shadowing `AGENTS.md`, duplicate Antigravity global files (`~/.gemini/GEMINI.md` plus `~/.gemini/config/GEMINI.md`), Antigravity approaching its 24,000-byte per-file cap, or Codex nearing its default 32 KiB `project_doc_max_bytes` cap (bump `project_doc_max_bytes = 65536` in `~/.codex/config.toml` if your repos have large `AGENTS.md` files).
 
 ### 3. Update
 
@@ -73,7 +91,7 @@ Creates directory junctions into `%USERPROFILE%\.claude\skills` and `%USERPROFIL
 git pull
 ```
 
-Re-run the link script when a skill was added, removed, or renamed, or when the global rules template changed (it reports whether your copy is up to date).
+Claude Code and Antigravity pick up changes to `templates/global/` and `~/.config/denny-skills/system.md` automatically via imports. Re-run the link script when a skill was added, removed, or renamed, or to refresh Codex's concatenated `~/.codex/AGENTS.md` (or `--inline` files).
 
 ### 4. Run `/setup-denny-skills`
 
@@ -209,7 +227,7 @@ An agent makes this worse, not better. It will confidently re-derive a wrong ans
 - **Evidence**: [`/verifying-claims`](./skills/engineering/verifying-claims/SKILL.md), [`/testing-hypotheses`](./skills/engineering/testing-hypotheses/SKILL.md), [`/research-log`](./skills/productivity/research-log/SKILL.md). How to know a thing is true before saying it, how to tell a real effect from a small-sample accident, and where the verdict gets written so nobody reopens it.
 - **Platform references**: [`/device42`](./skills/engineering/device42/SKILL.md), [`/jsm-assets`](./skills/engineering/jsm-assets/SKILL.md), [`/forge-apps`](./skills/engineering/forge-apps/SKILL.md), [`/cmdb-sync`](./skills/engineering/cmdb-sync/SKILL.md). Piles of specific facts about the tools this team works in daily. Read one before writing integration code, not after it fails.
 
-The same idea drives [templates/CLAUDE.global.md](./templates/CLAUDE.global.md), the global rules file the installer sets up: the working habits that would otherwise have to be re-explained to every agent, on every machine, forever.
+The same idea drives `templates/global/` ([rules.md](./templates/global/rules.md) and [voice.md](./templates/global/voice.md)), the global rules files the installer wires up across harnesses: the working habits that would otherwise have to be re-explained to every agent, on every machine, forever.
 
 ### Summary
 

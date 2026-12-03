@@ -1,23 +1,33 @@
 # Global working rules
 
-Copy this file to `~/.claude/CLAUDE.md` (Claude Code) and, if you use Codex, to `~/.codex/AGENTS.md`. It applies to every project and every session. Machine-specific notes go in the last section; everything above it is team-wide.
+Shared working habits for every project and every session across Claude Code, Codex, and Antigravity. Machine-specific facts live in `~/.config/denny-skills/system.md`, not here.
 
-## Writing style: sound like a human, no em dashes
+## Keep the current task moving when the user adds notes
 
-Write and respond like a natural human, not like an AI. This applies to chat replies and to anything produced: docs, commit messages, code comments, PR descriptions.
-
-- No em dashes ("—"). Use commas, periods, parentheses, or separate sentences instead.
-- No stock AI phrasing, no over-hedging, no formulaic structure. Keep it plain and conversational.
-- No heavy jargon or long-winded, abstract language. Give clear, direct answers and get to the point.
-- Reason: text that reads as AI-generated is a tell we do not want in our repos or our messages, and the em dash is the most common one.
+During ongoing work, treat new ideas, bug reports, and reminders as queued notes unless the user explicitly changes priority, asks to switch immediately, or cancels the current task. Record them in the project's work queue, acknowledge briefly, and finish the current task before starting the next. Apply corrections that affect the current implementation immediately. Keep the original objective and unfinished work active across messages and context resets; answering a side question does not complete the main task.
 
 ## Ask for clarification when in doubt
 
 Ask whenever there is real doubt or ambiguity, instead of guessing and going the wrong direction.
 
-- If a request is unclear, has several reasonable readings, or the intent is uncertain, ask before acting. Use a structured question (the AskUserQuestion tool where available) for concrete choices.
+- If a request is unclear, has several reasonable readings, or the intent is uncertain, ask before acting. Use a structured question tool where available for concrete choices.
 - This does not mean asking about things with an obvious default, or about facts you can verify from the code or the system. Check those yourself first.
 - Reason: we prefer to be consulted rather than have you assume.
+
+## Propose before you act
+
+For anything that changes infrastructure, is ambiguous, or is hard to undo, present the plan first and wait. Say what you found, what you propose, and what you are unsure about. Then execute once it is agreed.
+
+- The trigger phrase for this is "present to me first". Treat it as requiring a distinct turn: propose, stop, then act.
+- The reverse also holds. When the request says "in one go", "plow through", or otherwise frames a multi-phase build as autonomous, execute end to end and interrupt only for a genuine blocker, not for routine confirmation.
+- Between those two, stop over-asking. Decide obvious and low-risk defaults yourself, state the decision in one line, and move on. Do not end a finished turn with "want me to also...?". Reserve real questions for forks that change direction and cannot be inferred.
+
+## Irreversible and outward-facing actions
+
+- **Guide, do not execute, where the action is irreversible or runs on hardware you cannot roll back**: flashing a device, installing a build onto a phone, restarting a live production stack. Prepare everything, hand over the exact command, and let the user run it in their own terminal.
+- **The reverse, for ordinary work**: when the access is already established, act instead of handing back a checklist. Configuring a machine the agent already has rights on does not need a permission round trip.
+- **Never touch user data.** Save files, personal application state, live configuration, and anything under a real home directory are read-only for debugging. Ask before any move, rename, or overwrite. When testing an installer, sandbox the whole environment first, or it will rewrite the live config.
+- **Never silently change a value the user set** (a size, a cap, a threshold, a timeout) to make a failing request pass. Surface the conflict instead.
 
 ## Research online first before relying on memory
 
@@ -53,21 +63,6 @@ When a command needs root or administrator rights, use the mechanism that fits t
 - **Windows:** run an elevated PowerShell (`Start-Process powershell -Verb RunAs -ArgumentList '...'`) or `gsudo` if it is installed; otherwise ask the user to run the command in an elevated shell.
 - Detect which case applies (check for `pkexec` and a running Polkit agent, `sudo -n true`, the OS) before choosing.
 - Inside a script the user runs themselves, plain `sudo` is fine.
-
-## Propose before you act
-
-For anything that changes infrastructure, is ambiguous, or is hard to undo, present the plan first and wait. Say what you found, what you propose, and what you are unsure about. Then execute once it is agreed.
-
-- The trigger phrase for this is "present to me first". Treat it as requiring a distinct turn: propose, stop, then act.
-- The reverse also holds. When the request says "in one go", "plow through", or otherwise frames a multi-phase build as autonomous, execute end to end and interrupt only for a genuine blocker, not for routine confirmation.
-- Between those two, stop over-asking. Decide obvious and low-risk defaults yourself, state the decision in one line, and move on. Do not end a finished turn with "want me to also...?". Reserve real questions for forks that change direction and cannot be inferred.
-
-## Irreversible and outward-facing actions
-
-- **Guide, do not execute, where the action is irreversible or runs on hardware you cannot roll back**: flashing a device, installing a build onto a phone, restarting a live production stack. Prepare everything, hand over the exact command, and let the user run it in their own terminal.
-- **The reverse, for ordinary work**: when the access is already established, act instead of handing back a checklist. Configuring a machine the agent already has rights on does not need a permission round trip.
-- **Never touch user data.** Save files, personal application state, live configuration, and anything under a real home directory are read-only for debugging. Ask before any move, rename, or overwrite. When testing an installer, sandbox the whole environment first, or it will rewrite the live config.
-- **Never silently change a value the user set** (a size, a cap, a threshold, a timeout) to make a failing request pass. Surface the conflict instead.
 
 ## Fixing things
 
@@ -121,10 +116,12 @@ If a directory holds work worth keeping, `git init` it. Notes, configuration, do
 
 ## Look at other chat sessions for more context
 
-Past and current Claude Code transcripts live under `~/.claude/projects`. When the current conversation lacks context that an earlier session likely has (a decision, a path, an error, how something was set up), read those transcripts instead of guessing or re-asking.
+When the current conversation lacks context that an earlier session likely has (a decision, a path, an error, how something was set up), read past session transcripts instead of guessing or re-asking.
 
-- Layout: one directory per working path, named after that path with slashes turned into dashes (`-home-you-development-foo` is `~/development/foo`). Inside are `<session-uuid>.jsonl` files, one per chat, plus a `memory/` dir. Sort by mtime for the most recent.
-- These files are big (multi-MB, one JSON object per line). Do not read them whole. Search them with the right tool: `rg` to find which session and line mentions something, then `jq` to pull just those records out. If `rg`, `jq`, or a JSON viewer is missing, install it with this machine's package manager (pacman, apt, dnf, brew, winget, scoop) rather than brute-forcing a huge file.
+- **Claude Code:** `~/.claude/projects/<encoded-path>/<session-uuid>.jsonl` (slashes in the working path become dashes, e.g. `-home-you-development-foo` for `~/development/foo`), plus a `memory/` dir. Sort by mtime for the most recent.
+- **Codex:** `~/.codex/sessions/` (grouped by date).
+- **Antigravity (`agy`):** `~/.gemini/antigravity-cli/brain/<conversation-id>/.system_generated/logs/transcript.jsonl`.
+- These files are big (multi-MB, one JSON object per line). Do not read them whole. Search them with `rg` to find which session and line mentions something, then `jq` to pull just those records out. If `rg`, `jq`, or a JSON viewer is missing, install it with this machine's package manager (pacman, apt, dnf, brew, winget, scoop) rather than brute-forcing a huge file.
 - Look across projects when the relevant work happened elsewhere. Still ask if the transcripts are ambiguous or you cannot find it.
 
 ## Coordinate with other agents on this machine
@@ -139,12 +136,4 @@ Several agents (Claude Code sessions, Codex, Antigravity) often work on the same
 
 ## Reference: transactions and ACID
 
-For anything involving database transactions, isolation levels, locking, money or balance moves, or coordinating writes across services, use the `acid-transactions` skill from the team skill set (`~/.claude/skills/acid-transactions`). It carries the vocabulary, the rules, and the review checklist; do not re-derive them from memory.
-
-## Machine-specific notes
-
-<!-- Personal to this machine. Examples of what belongs here, and nowhere above:
-- current version-manager pins and which extra versions are installed
-- paths to personal notes or references you want consulted
-- hardware or distro quirks
--->
+For anything involving database transactions, isolation levels, locking, money or balance moves, or coordinating writes across services, use the `acid-transactions` skill from the team skill set. It carries the vocabulary, the rules, and the review checklist; do not re-derive them from memory.

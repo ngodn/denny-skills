@@ -43,11 +43,6 @@ EM_DASH = "\u2014"
 # so any new em dash anywhere in the same file is still flagged.
 EM_DASH_SUPPRESSIONS: tuple[tuple[str, str, str], ...] = (
     (
-        "templates/CLAUDE.global.md",
-        f'No em dashes ("{EM_DASH}")',
-        "Rule text explicitly naming the prohibited em-dash glyph.",
-    ),
-    (
         "docs/engineering/code-review.md",
         f'spawn additional agents {EM_DASH} perform this review directly."',
         "Verbatim community fork snippet quoted in Common questions.",

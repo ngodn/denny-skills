@@ -180,7 +180,7 @@ def make_good_repo(root: Path) -> Path:
         root / "package.json",
         json.dumps({"name": "fixture", "version": "1.0.0"}, indent=2) + "\n",
     )
-    _write(root / "templates/CLAUDE.global.md", "# Global rules\n\nKeep prose clean.\n")
+    _write(root / "templates/global/voice.md", "# Global rules\n\nKeep prose clean.\n")
     _write(root / "scripts/helper.sh", "#!/usr/bin/env bash\nset -euo pipefail\necho ok\n")
     _write(root / "scripts/helper.mjs", "console.log('ok');\n")
     _write(
@@ -346,7 +346,7 @@ class ValidateRepoTests(unittest.TestCase):
     def test_em_dashes_flagged_across_all_four_trees(self) -> None:
         targets = (
             self.root / "skills/productivity/beta/SKILL.md",
-            self.root / "templates/CLAUDE.global.md",
+            self.root / "templates/global/voice.md",
             self.root / "docs/productivity/beta.md",
             self.root / "scripts/helper.mjs",
         )
