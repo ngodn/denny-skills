@@ -55,6 +55,11 @@ class IsolatedTestCase(unittest.TestCase):
         self.install_stub("systemctl", "exit 0\n")
         self.install_stub("ssh", "echo 'ssh should not be called in unit tests' >&2; exit 99\n")
         self.install_stub("scp", "echo 'scp should not be called in unit tests' >&2; exit 99\n")
+        # Scripts start with `#!/usr/bin/env python3`. Where python3 on PATH is a version-manager
+        # shim (mise), the shim re-adds its own shim folder ahead of this one and the real agy,
+        # codex and claude answer instead of the stubs. Point python3 at the running interpreter.
+        for name in ("python3", "python"):
+            (self.bin_dir / name).symlink_to(os.path.realpath(sys.executable))
         self.env = clean_env(self.home, self.bin_dir)
 
     def tearDown(self):
