@@ -9,11 +9,13 @@ Sets up a PreToolUse hook that intercepts and blocks dangerous git commands befo
 
 ## What Gets Blocked
 
-- `git push` (all variants including `--force`)
+The script parses shell commands into tokens (ignoring comments and quoted text such as `echo "git push"` or `grep 'git reset --hard' file`, and allowing single dotfiles like `git checkout .gitignore`) and blocks destructive `git` invocations, including through global flags (`git -C dir ...`), command substitutions, and `sh`/`bash -c`:
+
+- `git push` (all variants including `--force`, `-f`, `--force-with-lease`)
 - `git reset --hard`
-- `git clean -f` / `git clean -fd`
-- `git branch -D`
-- `git checkout .` / `git restore .`
+- `git clean` with `-f` / `--force` (including `-fd`, `-fdx`)
+- `git branch -D` (including `--delete --force` / `-df`)
+- `git checkout .` / `git checkout -- .` / `git restore .` / `git restore -- .` (and `./`)
 
 When blocked, Claude sees a message telling it that it does not have authority to access these commands.
 
@@ -86,10 +88,11 @@ Ask if user wants to add or remove any patterns from the blocked list. Edit the 
 
 ### 5. Verify
 
-Run a quick test:
+Run the bundled table-driven test script or a quick check:
 
 ```bash
+<path-to-skill>/scripts/test-block-dangerous-git.sh
 echo '{"tool_input":{"command":"git push origin main"}}' | <path-to-script>
 ```
 
-Should exit with code 2 and print a BLOCKED message to stderr.
+The quick check should exit with code 2 and print a BLOCKED message to stderr.

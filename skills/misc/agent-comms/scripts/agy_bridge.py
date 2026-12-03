@@ -168,21 +168,39 @@ def format_delivery_prompt(messages):
 
 
 def cmd_deliver(args):
+    if any(a in ("-h", "--help") for a in args):
+        print(__doc__.strip())
+        sys.exit(0)
     model_override = None
     timeout = 90.0
     pos = []
     i = 0
     while i < len(args):
         a = args[i]
-        if a == "--model" and i + 1 < len(args):
+        if a == "--model":
+            if i + 1 >= len(args):
+                sys.stderr.write("agy_bridge.py deliver: --model requires a value\n")
+                sys.exit(2)
             model_override = args[i + 1]; i += 2
-        elif a == "--timeout" and i + 1 < len(args):
-            timeout = float(args[i + 1]); i += 2
+        elif a == "--timeout":
+            if i + 1 >= len(args):
+                sys.stderr.write("agy_bridge.py deliver: --timeout requires seconds\n")
+                sys.exit(2)
+            try:
+                timeout = float(args[i + 1])
+            except ValueError:
+                sys.stderr.write(f"agy_bridge.py deliver: --timeout expects a number, got {args[i + 1]!r}\n")
+                sys.exit(2)
+            i += 2
+        elif a.startswith("-"):
+            sys.stderr.write(f"agy_bridge.py deliver: unknown option {a!r}\n")
+            sys.stderr.write("Usage: agy_bridge.py deliver <target> [--model MODEL] [--timeout SEC]\n")
+            sys.exit(2)
         else:
             pos.append(a); i += 1
 
     if not pos:
-        sys.stderr.write("Usage: agy_bridge.py deliver <target> [--model MODEL]\n")
+        sys.stderr.write("Usage: agy_bridge.py deliver <target> [--model MODEL] [--timeout SEC]\n")
         sys.exit(2)
 
     box, _, target_sid, _ = mail.resolve_recipient(pos[0])
@@ -288,17 +306,27 @@ def cmd_deliver(args):
 
 
 def cmd_daemon(args):
+    if any(a in ("-h", "--help") for a in args):
+        print(__doc__.strip())
+        sys.exit(0)
     if len(args) < 2:
         sys.stderr.write("Usage: agy_bridge.py daemon <start|status|stop> <name> [options]\n")
         sys.exit(2)
     action = args[0]
+    if action not in ("start", "status", "stop"):
+        sys.stderr.write(f"Unknown daemon action: {action}\n")
+        sys.stderr.write("Usage: agy_bridge.py daemon <start|status|stop> <name> [options]\n")
+        sys.exit(2)
     rest_all = args[1:]
     name_raw = None
     rest = []
     i = 0
     while i < len(rest_all):
         a = rest_all[i]
-        if a in ("--id", "--name") and i + 1 < len(rest_all):
+        if a in ("--id", "--name"):
+            if i + 1 >= len(rest_all):
+                sys.stderr.write(f"agy_bridge.py daemon: {a} requires a value\n")
+                sys.exit(2)
             name_raw = rest_all[i + 1]; i += 2
         elif name_raw is None and not a.startswith("-"):
             name_raw = a; i += 1
@@ -344,16 +372,22 @@ def cmd_daemon(args):
         i = 0
         while i < len(rest):
             a = rest[i]
-            if a == "--model" and i + 1 < len(rest):
-                model = normalize_agy_model(rest[i + 1]); i += 2
-            elif a == "--effort" and i + 1 < len(rest):
-                effort_override = rest[i + 1]; i += 2
-            elif a == "--cwd" and i + 1 < len(rest):
-                cwd = os.path.abspath(rest[i + 1]); i += 2
-            elif a == "--conversation" and i + 1 < len(rest):
-                conv_id = rest[i + 1]; i += 2
+            if a in ("--model", "--effort", "--cwd", "--conversation"):
+                if i + 1 >= len(rest):
+                    sys.stderr.write(f"agy_bridge.py daemon start: {a} requires a value\n")
+                    sys.exit(2)
+                if a == "--model":
+                    model = normalize_agy_model(rest[i + 1])
+                elif a == "--effort":
+                    effort_override = rest[i + 1]
+                elif a == "--cwd":
+                    cwd = os.path.abspath(rest[i + 1])
+                elif a == "--conversation":
+                    conv_id = rest[i + 1]
+                i += 2
             else:
-                i += 1
+                sys.stderr.write(f"agy_bridge.py daemon start: unknown argument {a!r}\n")
+                sys.exit(2)
         model = with_effort(model, effort_override)
 
         os.makedirs(box_dir, exist_ok=True)
@@ -392,15 +426,22 @@ def cmd_daemon(args):
 
         ev_out = open(events_path, "a", encoding="utf-8")
         err_out = open(stderr_path, "a", encoding="utf-8")
-        agy_proc = subprocess.Popen(
-            agy_cmd,
-            cwd=cwd,
-            stdin=tail_proc.stdout,
-            stdout=ev_out,
-            stderr=err_out,
-            start_new_session=True,
-        )
-        tail_proc.stdout.close()
+        try:
+            agy_proc = subprocess.Popen(
+                agy_cmd,
+                cwd=cwd,
+                stdin=tail_proc.stdout,
+                stdout=ev_out,
+                stderr=err_out,
+                start_new_session=True,
+            )
+        except Exception:
+            tail_proc.terminate()
+            raise
+        finally:
+            tail_proc.stdout.close()
+            ev_out.close()
+            err_out.close()
 
         cid = conv_id
         for _ in range(40):

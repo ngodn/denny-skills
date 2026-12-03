@@ -210,11 +210,18 @@ def write_message_atomic(box, header, body):
     msg_id = header["id"]
     tmp_path = os.path.join(box_dir, f".tmp-{os.getpid()}-{msg_id}")
     final_path = os.path.join(box_dir, f"{ts_ms}-{msg_id}.msg")
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        f.write(json.dumps(header, ensure_ascii=False) + "\n\n" + body.rstrip("\n") + "\n")
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp_path, final_path)
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            f.write(json.dumps(header, ensure_ascii=False) + "\n\n" + body.rstrip("\n") + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, final_path)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
     return final_path
 
 
@@ -357,22 +364,31 @@ def deliver_message(box, harness, session_id, peer_addr, header, body, claude_re
 
 
 def cmd_send(args):
+    if any(a in ("-h", "--help") for a in args):
+        print(__doc__.strip())
+        sys.exit(0)
     from_id = harness = model = from_model = reply_to = model_override = None
     deliver = claude_relay = resume = orca = False
     pos = []
     i = 0
     while i < len(args):
         a = args[i]
-        if a == "--from" and i + 1 < len(args):
-            from_id = args[i + 1]; i += 2
-        elif a == "--harness" and i + 1 < len(args):
-            harness = args[i + 1]; i += 2
-        elif a == "--model" and i + 1 < len(args):
-            model = args[i + 1]; model_override = model; i += 2
-        elif a == "--from-model" and i + 1 < len(args):
-            from_model = args[i + 1]; i += 2  # the sender's model only; --model also picks the wake-up model
-        elif a == "--reply-to" and i + 1 < len(args):
-            reply_to = args[i + 1]; i += 2
+        if a in ("--from", "--harness", "--model", "--from-model", "--reply-to"):
+            if i + 1 >= len(args):
+                sys.stderr.write(f"mail.py send: {a} requires a value\n")
+                sys.exit(2)
+            val = args[i + 1]
+            if a == "--from":
+                from_id = val
+            elif a == "--harness":
+                harness = val
+            elif a == "--model":
+                model = val; model_override = val
+            elif a == "--from-model":
+                from_model = val  # the sender's model only; --model also picks the wake-up model
+            elif a == "--reply-to":
+                reply_to = val
+            i += 2
         elif a == "--deliver":
             deliver = True; i += 1
         elif a == "--orca":
@@ -381,6 +397,8 @@ def cmd_send(args):
             claude_relay = True; deliver = True; i += 1
         elif a == "--resume":
             resume = True; deliver = True; i += 1
+        elif a == "--":
+            pos.extend(args[i + 1:]); break
         else:
             pos.append(a); i += 1
 
@@ -443,9 +461,23 @@ def cmd_send(args):
 
 
 def cmd_read(args):
-    keep = "--keep" in args or "--peek" in args
-    as_json = "--json" in args
-    pos = [a for a in args if not a.startswith("--")]
+    if any(a in ("-h", "--help") for a in args):
+        print(__doc__.strip())
+        sys.exit(0)
+    keep = False
+    as_json = False
+    pos = []
+    for a in args:
+        if a in ("--keep", "--peek"):
+            keep = True
+        elif a == "--json":
+            as_json = True
+        elif a.startswith("-"):
+            sys.stderr.write(f"mail.py read: unknown option {a!r}\n")
+            sys.stderr.write("Usage: mail.py read <me> [--keep] [--json]\n")
+            sys.exit(2)
+        else:
+            pos.append(a)
     if not pos:
         sender = detect_sender()
         raw_me = sender["id"]
@@ -477,21 +509,42 @@ def cmd_read(args):
 
 
 def cmd_watch(args):
-    once = "--once" in args
-    ack = "--ack" in args
-    from_now = "--from-now" in args
+    if any(a in ("-h", "--help") for a in args):
+        print(__doc__.strip())
+        sys.exit(0)
+    once = False
+    ack = False
+    from_now = False
     timeout = None
     interval = 1.0
     pos = []
     i = 0
     while i < len(args):
         a = args[i]
-        if a in ("--once", "--ack", "--from-now"):
-            i += 1
-        elif a == "--timeout" and i + 1 < len(args):
-            timeout = float(args[i + 1]); i += 2
-        elif a == "--interval" and i + 1 < len(args):
-            interval = float(args[i + 1]); i += 2
+        if a == "--once":
+            once = True; i += 1
+        elif a == "--ack":
+            ack = True; i += 1
+        elif a == "--from-now":
+            from_now = True; i += 1
+        elif a in ("--timeout", "--interval"):
+            if i + 1 >= len(args):
+                sys.stderr.write(f"mail.py watch: {a} requires seconds\n")
+                sys.exit(2)
+            try:
+                val = float(args[i + 1])
+            except ValueError:
+                sys.stderr.write(f"mail.py watch: {a} expects a number, got {args[i + 1]!r}\n")
+                sys.exit(2)
+            if a == "--timeout":
+                timeout = val
+            else:
+                interval = val
+            i += 2
+        elif a.startswith("-"):
+            sys.stderr.write(f"mail.py watch: unknown option {a!r}\n")
+            sys.stderr.write("Usage: mail.py watch <me> [--once] [--ack] [--from-now] [--timeout SEC] [--interval SEC]\n")
+            sys.exit(2)
         else:
             pos.append(a); i += 1
 

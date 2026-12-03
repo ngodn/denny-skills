@@ -21,10 +21,29 @@
 # Model, effort and extra folders come from the lane's newest run folder; LANE_MODEL and LANE_EFFORT override.
 # Each command prints what it did and the run it started. It returns at once: the lane runs as its own unit.
 set -u
+usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; }
+case "${1:-}" in
+  -h|--help|help) usage; exit 0 ;;
+  "") echo "usage: lane_handoff.sh path|ask|restart|wake <root> <lane> [message]" >&2; exit 2 ;;
+esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
-CMD="${1:?usage: lane_handoff.sh path|ask|restart|wake <root> <lane> [message]}"
-ROOT="$(cd "${2:?root}" && pwd -P)" || exit 2
-LANE="${3:?lane}"; shift 3
+CMD="$1"
+case "$CMD" in
+  path|ask|restart|wake) ;;
+  *) echo "usage: lane_handoff.sh path|ask|restart|wake <root> <lane> [message]" >&2; exit 2 ;;
+esac
+case "${2:-}" in
+  -h|--help) usage; exit 0 ;;
+esac
+case "${3:-}" in
+  -h|--help) usage; exit 0 ;;
+esac
+if [ "$#" -lt 3 ]; then
+  echo "usage: lane_handoff.sh path|ask|restart|wake <root> <lane> [message]" >&2
+  exit 2
+fi
+ROOT="$(cd "$2" 2>/dev/null && pwd -P)" || { echo "lane_handoff.sh: root directory not found: $2" >&2; exit 2; }
+LANE="$3"; shift 3
 MSG="${*:-}"
 AG="$ROOT/work/agents"
 HANDOFF="$AG/handoff/$LANE.md"
@@ -32,6 +51,7 @@ FRESH_ABOVE="${LANE_FRESH_ABOVE:-250000}"
 COLD_ABOVE="${LANE_FRESH_ABOVE_COLD:-120000}"   # the threshold once the lane's prompt cache has expired
 CACHE_TTL="${LANE_CACHE_TTL:-3600}"             # seconds of idleness after which the cache is gone
 
+sed_esc() { printf '%s' "$1" | sed -e 's/[\\&#]/\\&/g'; }
 runs() { ls -d "$AG/$LANE"-[0-9]*-[0-9]* 2>/dev/null | sort; }
 newest() { runs | tail -1; }
 from_runs() { # <file>: its content from the newest run that has it
@@ -49,27 +69,28 @@ launch() { # <brief or --resume> [args...]: start the lane detached, as its own 
   local model effort
   read -r model effort <<< "$(from_runs model.txt || echo 'opus medium')"
   model="${LANE_MODEL:-$model}"; effort="${LANE_EFFORT:-${effort:-medium}}"
+  mkdir -p "$AG/handoff"
   ( cd "$ROOT" && LANE_ADD_DIRS="$(from_runs add-dirs.txt || true)" setsid \
       "$HERE/run_lane_unit.sh" claude "$model" "$effort" "$ROOT" "$LANE" "$@" \
       >> "$AG/handoff/$LANE.launch.log" 2>&1 < /dev/null & )
   echo "$LANE: $model $effort"
 }
 
-mkdir -p "$AG/handoff"
 case "$CMD" in
   path) echo "$HANDOFF" ;;
 
   ask)
     id=$(from_runs id.txt | tail -1); [ -n "$id" ] || { echo "$LANE: no session id in any run folder" >&2; exit 1; }
-    ask="$(sed "s#LANE_HANDOFF#$HANDOFF#g" "$HERE/../templates/handoff-ask.md")"
+    ask="$(sed "s#LANE_HANDOFF#$(sed_esc "$HANDOFF")#g" "$HERE/../templates/handoff-ask.md")"
     [ -n "$MSG" ] && ask="$ask"$'\n\n'"$MSG"
     launch --resume "$id" "$ask"; echo "asked for $HANDOFF" ;;
 
   restart)
     [ -s "$HANDOFF" ] || { echo "$LANE: no handoff file ($HANDOFF); run 'ask' first" >&2; exit 1; }
+    mkdir -p "$AG/handoff"
     b="$(brief)"; out="$AG/handoff/$LANE-restart.md"
-    sed -e "s#LANE_NAME#$LANE#g" -e "s#LANE_ROOT#$ROOT#g" -e "s#LANE_HANDOFF#$HANDOFF#g" \
-        -e "s#LANE_BRIEF#${b:-(none recorded; the handoff file is your brief)}#g" \
+    sed -e "s#LANE_NAME#$(sed_esc "$LANE")#g" -e "s#LANE_ROOT#$(sed_esc "$ROOT")#g" -e "s#LANE_HANDOFF#$(sed_esc "$HANDOFF")#g" \
+        -e "s#LANE_BRIEF#$(sed_esc "${b:-(none recorded; the handoff file is your brief)}")#g" \
         "$HERE/../templates/restart-brief.md" > "$out"
     if [ -n "$MSG" ]; then launch "$out" "$MSG"; else launch "$out"; fi
     echo "restarted fresh from $HANDOFF" ;;
@@ -92,6 +113,4 @@ case "$CMD" in
       MSG="$MSG"$'\n\n'"Your session is large (${size} tokens), so the next wake should be a fresh restart. Before you end this turn, bring your handoff file $HANDOFF up to date: scope, every standing rule, paths, the state of each item, next steps, traps."
     fi
     launch --resume "$id" "$MSG"; echo "resumed session $id (${size:-?} tokens)" ;;
-
-  *) echo "usage: lane_handoff.sh path|ask|restart|wake <root> <lane> [message]" >&2; exit 2 ;;
 esac

@@ -11,10 +11,23 @@
 # the unit keeps running: find it with `systemctl --user list-units 'lane-*'` and read its run folder.
 # Without systemd-run this is plain run_lane.sh.
 set -u
+usage() {
+  echo "usage: run_lane_unit.sh [--orca] <vendor> <model> <effort> <root> <lane> <brief.md> | --resume <id> \"<msg>\""
+  echo
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+}
+case "${1:-}" in
+  -h|--help|help) usage; exit 0 ;;
+  "") echo "usage: run_lane_unit.sh [--orca] <vendor> <model> <effort> <root> <lane> <brief.md> | --resume <id> \"<msg>\"" >&2; exit 2 ;;
+esac
 HERE="$(cd "$(dirname "$0")" && pwd)"
-command -v systemd-run >/dev/null 2>&1 || exec "$HERE/run_lane.sh" "$@"
 ARGS=("$@"); [ "${1:-}" = "--orca" ] && ARGS=("${@:2}")
-LANE="${ARGS[4]:?usage: run_lane_unit.sh [--orca] <vendor> <model> <effort> <root> <lane> <brief.md> | --resume <id> \"<msg>\"}"
+if [ "${#ARGS[@]}" -lt 5 ]; then
+  echo "usage: run_lane_unit.sh [--orca] <vendor> <model> <effort> <root> <lane> <brief.md> | --resume <id> \"<msg>\"" >&2
+  exit 2
+fi
+command -v systemd-run >/dev/null 2>&1 || exec "$HERE/run_lane.sh" "$@"
+LANE="${ARGS[4]}"
 UNIT="lane-$(printf '%s' "$LANE" | tr -c 'A-Za-z0-9_.-' '_')-$(date +%H%M%S)"
 exec systemd-run --user --slice=background.slice --unit="$UNIT" --wait --collect --quiet \
   --setenv=PATH="$PATH" --setenv=HOME="$HOME" \

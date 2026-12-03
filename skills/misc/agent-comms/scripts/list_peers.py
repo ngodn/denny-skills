@@ -3,10 +3,11 @@
 with session id, model, cwd, title, and busy/idle/waiting state, plus optional quota readout.
 
 Usage:
-  list_peers.py [--json] [--quota] [--recent N] [--no-orca]
+  list_peers.py [--json] [--quota] [--recent [N]] [--no-orca] [--hosts] [--host NAME]
 
 When Orca (the agent IDE) is running, each session hosted in an Orca pane also gets its Orca
 state and terminal handle, and agents only Orca knows are appended. --no-orca skips that.
+--hosts queries every registered remote machine and --host NAME queries one (see remote.py).
 """
 import glob
 import json
@@ -488,7 +489,8 @@ def agy_summary_for_conv(app_dir, cid):
         ann = os.path.join(app_dir, "annotations", f"{cid}.pbtxt")
         if os.path.exists(ann):
             try:
-                m = re.search(r'title:\s*"([^"]+)"', open(ann).read())
+                with open(ann, encoding="utf-8", errors="replace") as f:
+                    m = re.search(r'title:\s*"([^"]+)"', f.read())
                 if m:
                     title = m.group(1)
             except Exception:
@@ -705,21 +707,78 @@ def print_quotas(quotas):
             print(f"agy    : {bid:<14} {b['remaining_pct']:>6}% remaining (resets {b.get('reset_time')})")
 
 
-def main():
-    args = sys.argv[1:]
-    as_json = "--json" in args
-    want_quota = "--quota" in args
+def parse_args(argv):
+    as_json = False
+    want_quota = False
+    no_orca = False
+    all_hosts = False
     recent = 0
-    if "--recent" in args:
-        i = args.index("--recent")
-        recent = int(args[i + 1]) if i + 1 < len(args) and args[i + 1].isdigit() else 3
+    names = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-h", "--help"):
+            print(__doc__.strip())
+            sys.exit(0)
+        elif a == "--json":
+            as_json = True
+            i += 1
+        elif a == "--quota":
+            want_quota = True
+            i += 1
+        elif a == "--no-orca":
+            no_orca = True
+            i += 1
+        elif a == "--hosts":
+            all_hosts = True
+            i += 1
+        elif a == "--host":
+            if i + 1 >= len(argv) or argv[i + 1].startswith("-"):
+                sys.stderr.write("list_peers.py: --host requires a machine name\n")
+                sys.stderr.write("Usage: list_peers.py [--json] [--quota] [--recent [N]] [--no-orca] [--hosts] [--host NAME]\n")
+                sys.exit(2)
+            names.append(argv[i + 1])
+            i += 2
+        elif a == "--recent":
+            if i + 1 < len(argv) and not argv[i + 1].startswith("-"):
+                try:
+                    recent = int(argv[i + 1])
+                    if recent < 0:
+                        raise ValueError
+                except ValueError:
+                    sys.stderr.write(f"list_peers.py: --recent expects a non-negative integer, got {argv[i + 1]!r}\n")
+                    sys.exit(2)
+                i += 2
+            else:
+                recent = 3
+                i += 1
+        else:
+            sys.stderr.write(f"list_peers.py: unknown argument {a!r}\n")
+            sys.stderr.write("Usage: list_peers.py [--json] [--quota] [--recent [N]] [--no-orca] [--hosts] [--host NAME]\n")
+            sys.exit(2)
+    return {
+        "as_json": as_json,
+        "want_quota": want_quota,
+        "no_orca": no_orca,
+        "all_hosts": all_hosts,
+        "recent": recent,
+        "names": names,
+    }
+
+
+def main():
+    opts = parse_args(sys.argv[1:])
+    as_json = opts["as_json"]
+    want_quota = opts["want_quota"]
+    recent = opts["recent"]
+    names = opts["names"]
 
     peers = (
         list_claude_sessions(recent=recent)
         + list_codex_sessions(recent=recent)
         + list_agy_sessions(recent=recent)
     )
-    if "--no-orca" not in args:
+    if not opts["no_orca"]:
         try:
             import orca_env
             peers = orca_env.annotate(peers)
@@ -729,8 +788,7 @@ def main():
 
     # --hosts adds the sessions on every registered machine, --host <name> on one (remote.py).
     host_errors, host_quotas = {}, {}
-    names = [args[i + 1] for i, a in enumerate(args) if a == "--host" and i + 1 < len(args)]
-    if "--hosts" in args or names:
+    if opts["all_hosts"] or names:
         import remote
         theirs, host_errors, host_quotas = remote.peers(names, quota=want_quota, recent=recent)
         peers = peers + theirs

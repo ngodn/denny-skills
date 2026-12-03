@@ -211,7 +211,7 @@ def send(handle, text, wait=8):
 
 def main():
     args = sys.argv[1:]
-    if not args or args[0] in ("-h", "--help", "help"):
+    if not args or args[0] in ("-h", "--help", "help") or any(a in ("-h", "--help") for a in args):
         print(__doc__.strip())
         return
     if args[0] == "status":
@@ -230,12 +230,29 @@ def main():
         for i in panes.values():
             print(f"{str(i['state']):<8} {str(i['agent']):<8} {str(i['handle']):<42} "
                   f"{str(i['workspace'])[:17]:<18} {i['title']}")
-    elif args[0] == "send" and len(args) >= 3:
+    elif args[0] == "send":
         wait = 8
-        rest = args[1:]
-        if "--wait" in rest:
-            i = rest.index("--wait")
-            wait = int(rest[i + 1]); del rest[i:i + 2]
+        rest = []
+        i = 1
+        while i < len(args):
+            a = args[i]
+            if a == "--wait":
+                if i + 1 >= len(args):
+                    sys.stderr.write("orca_env.py: --wait requires seconds\n")
+                    sys.stderr.write("Usage: orca_env.py send <target> <text...> [--wait SEC]\n")
+                    sys.exit(2)
+                try:
+                    wait = int(args[i + 1])
+                except ValueError:
+                    sys.stderr.write(f"orca_env.py: --wait expects an integer, got {args[i + 1]!r}\n")
+                    sys.exit(2)
+                i += 2
+            else:
+                rest.append(a)
+                i += 1
+        if len(rest) < 2:
+            sys.stderr.write("Usage: orca_env.py send <target> <text...> [--wait SEC]\n")
+            sys.exit(2)
         handle = resolve_handle(rest[0])
         if not handle:
             sys.stderr.write(f"orca_env.py: no Orca terminal matches '{rest[0]}'\n")

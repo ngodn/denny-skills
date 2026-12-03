@@ -22,14 +22,14 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 UNITS=(); FILES=(); PROCS=(); DISKS=(); USAGE=(); BEAT=1200; INTERVAL=30
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --units) UNITS+=("$2"); shift 2 ;;
-    --files) FILES+=("$2"); shift 2 ;;
-    --proc) PROCS+=("$2"); shift 2 ;;
-    --disk) DISKS+=("$2"); shift 2 ;;
-    --usage) USAGE+=("$2"); shift 2 ;;
-    --beat) BEAT="$2"; shift 2 ;;
-    --interval) INTERVAL="$2"; shift 2 ;;
-    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+    --units) [ "$#" -ge 2 ] || { echo "leadwatch.sh: $1 requires a value" >&2; exit 2; }; UNITS+=("$2"); shift 2 ;;
+    --files) [ "$#" -ge 2 ] || { echo "leadwatch.sh: $1 requires a value" >&2; exit 2; }; FILES+=("$2"); shift 2 ;;
+    --proc) [ "$#" -ge 2 ] || { echo "leadwatch.sh: $1 requires a value" >&2; exit 2; }; PROCS+=("$2"); shift 2 ;;
+    --disk) [ "$#" -ge 2 ] || { echo "leadwatch.sh: $1 requires a value" >&2; exit 2; }; DISKS+=("$2"); shift 2 ;;
+    --usage) [ "$#" -ge 2 ] || { echo "leadwatch.sh: $1 requires a value" >&2; exit 2; }; USAGE+=("$2"); shift 2 ;;
+    --beat) [ "$#" -ge 2 ] || { echo "leadwatch.sh: $1 requires a value" >&2; exit 2; }; BEAT="$2"; shift 2 ;;
+    --interval) [ "$#" -ge 2 ] || { echo "leadwatch.sh: $1 requires a value" >&2; exit 2; }; INTERVAL="$2"; shift 2 ;;
+    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "leadwatch.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done

@@ -83,7 +83,8 @@ def is_self(name):
 
 def load():
     try:
-        return json.load(open(CONFIG)).get("hosts", {})
+        with open(CONFIG, encoding="utf-8") as f:
+            return json.load(f).get("hosts", {})
     except Exception:
         return {}
 
@@ -91,10 +92,17 @@ def load():
 def save(hosts):
     os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
     tmp = CONFIG + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump({"hosts": hosts}, f, indent=2)
-        f.write("\n")
-    os.replace(tmp, CONFIG)
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"hosts": hosts}, f, indent=2)
+            f.write("\n")
+        os.replace(tmp, CONFIG)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def find(name):
@@ -241,8 +249,11 @@ def cmd_add(args):
 
 
 def cmd_remove(args):
+    if not args:
+        sys.stderr.write("Usage: remote.py remove <name>\n")
+        sys.exit(2)
     hosts = load()
-    found = find(args[0]) if args else None
+    found = find(args[0])
     if not found:
         sys.exit("remote.py: no such machine")
     del hosts[found[0]]
@@ -326,7 +337,9 @@ def cmd_lane(args):
 
 
 def main():
-    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help"):
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help") or (
+        len(sys.argv) >= 3 and sys.argv[1] != "run" and any(a in ("-h", "--help") for a in sys.argv[2:])
+    ):
         print(__doc__.strip())
         return
     sub, rest = sys.argv[1], sys.argv[2:]

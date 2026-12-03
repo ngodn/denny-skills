@@ -27,9 +27,17 @@
 #     --setenv=PATH="$PATH" --setenv=HOME="$HOME" <this script> <root> <lane>...
 # Stop: systemctl --user stop mailwake. State and log: <root>/work/agents/mailwake.{state,log}.
 set -u
-ROOT="${1:?usage: mailwake.sh <root> <lane> [<lane>...]}"; shift
+usage() { sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; }
+case "${1:-}" in
+  -h|--help|help) usage; exit 0 ;;
+  "") echo "usage: mailwake.sh <root> <lane> [<lane>...]" >&2; exit 2 ;;
+esac
+ROOT="$1"; shift
 [ "$#" -gt 0 ] || { echo "usage: mailwake.sh <root> <lane> [<lane>...]" >&2; exit 2; }
-ROOT="$(cd "$ROOT" && pwd -P)" || exit 2
+for _a in "$@"; do
+  case "$_a" in -h|--help) usage; exit 0 ;; esac
+done
+ROOT="$(cd "$ROOT" 2>/dev/null && pwd -P)" || { echo "mailwake.sh: root directory not found: $ROOT" >&2; exit 2; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
 AG="$ROOT/work/agents"
 BOX="${AGENT_MAILBOX:-$HOME/.agent-mailbox}"
