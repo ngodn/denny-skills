@@ -185,3 +185,5 @@ A game, an engine editor, the GPU and the user's screen each have one owner at a
 4. **Detect a running game by its executable path, first field only** (`ps -eo args | grep -qE '^[^ ]*Game-Shipping\.exe'`). `pgrep -f` also matches any shell that mentions the name, and a Wine game's process name can change to a thread name such as `GameThread`, so `pgrep -x` misses it.
 5. **The game window is quiet time.** While a game runs for a test or an in-game render, nobody else starts CPU- or GPU-heavy work (Blender even under `nice`, an engine editor or cook, builds, heavy lanes), and running ones pause at a clean point until the game's owner says it closed. Background load starves the game: audio drops out, frame times lie, and renders stutter.
 6. **Never stop another session's process.** Ask its owner.
+
+After editing any script in this skill, run `tests/run.sh` to check all scripts against isolated fixtures (temp `HOME`, stubbed CLIs, no network).
