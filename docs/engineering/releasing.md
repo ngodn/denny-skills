@@ -14,6 +14,7 @@ Type `/releasing`, or the agent reaches for it automatically when the task fits.
 | Bumping a version across a multi-manifest workspace | `releasing` |
 | Building a binary meant to run on a Linux distribution you don't control | `releasing`, its portable-binaries file |
 | Writing a deploy template or config file that ships to users | `releasing` |
+| Configuring dependency cooldowns, secondary indexes, CI artifact checks, or breaking config migrations | `releasing` |
 | The shape of the code being released, not the release process around it | [codebase-design](../engineering/codebase-design.md) instead |
 
 ## The three artifacts
@@ -23,6 +24,10 @@ A release produces a commit, a set of release notes, and a built artifact, and e
 ## Build old, verify twice
 
 The leading idea behind the portable-binaries file: glibc symbol compatibility only runs one direction, so a binary has to be built against an old glibc to run everywhere, and no amount of packaging afterward fixes a binary built too new. Verification follows the same build-old logic: check the glibc floor with `objdump`, run `ldd` inside a *different* distribution's image than the one used to build, and run the packaged artifact itself rather than the extracted tree, because the two paths differ and the packaged one is what people actually run.
+
+## Dependencies, CI builds, and breaking configs
+
+Packaging breaks in three quiet ways between tags: supply-chain attacks on fresh publishes, metadata rot that nobody notices until release day, and silent config drift across major versions. The skill covers each: set a rolling dependency cooldown (`uv` `exclude-newer`, `pnpm`/`Renovate` `minimumReleaseAge`, `npm` `min-release-age`), mark secondary indexes explicit and bound to named packages, leave hardware-specific runtimes unpinned in library metadata so installs do not clobber GPU builds, build and check the distributable artifact on every CI run, and pair breaking config changes with a key-by-key migration guide plus a bumped manifest schema version.
 
 ## Common questions
 
@@ -48,7 +53,8 @@ Because a compile error doesn't always contain the word the grep was looking for
 - The release notes have no benchmark numbers, no tables, and every entry is one or two lines the user can act on.
 - The tag is always `vX.Y.Z`, and the title matches the project's convention exactly.
 - Every place the version number lives got checked off, not just the ones that came to mind.
-- The artifact was built from the tagged tree and verified as the packaged file itself, not the extracted contents.
+- The artifact was built from the tagged tree and verified as the packaged file itself, not the extracted contents, and CI builds and checks the package artifact on every run.
+- Lockfiles enforce a release cooldown, secondary indexes are explicit and package-bound, hardware-specific runtimes stay unpinned in library metadata, and breaking config changes ship with a migration guide and a bumped manifest schema version.
 - Every dependency and lint override in the manifest has a comment next to it saying why.
 
 ## Where it fits

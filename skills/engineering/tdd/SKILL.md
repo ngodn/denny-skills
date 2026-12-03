@@ -15,6 +15,13 @@ Tests verify behavior through public interfaces, not implementation details. Cod
 
 See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking guidelines.
 
+## Test tiers
+
+Pair two complementary tiers so fast local feedback and real integration coverage reinforce each other:
+
+- **Isolated unit tests:** ambient machine state (env vars, working directories, CLI args) silently poisons config and unit tests. Run unit tests in temp directories, strip app environment variables, and patch `argv` so tests pass identically on any machine.
+- **Tiny pinned end-to-end fixtures:** mocks hide cross-module and real-format regressions. Pair unit tests with minimal real fixtures (tiny models, few-row datasets) pinned to immutable commits, driven through the real CLI and config surface, with a short header naming the exact variant or invariant each fixture guards.
+
 ## Seams: where tests go
 
 A **seam** is the public boundary you test at: the interface where you observe behavior without reaching inside. Tests live at seams, never against internals.
@@ -29,6 +36,8 @@ When the shape of that interface is itself in question (how deep the module is, 
 
 - **Implementation-coupled:** mocks internal collaborators, tests private methods, or verifies through a side channel (querying the database instead of using the interface). The tell: the test breaks when you refactor but behavior hasn't changed.
 - **Tautological:** the assertion recomputes the expected value the way the code does (`expect(add(a, b)).toBe(a + b)`, a snapshot derived by hand the same way, a constant asserted equal to itself), so it passes by construction and can never disagree with the code. Expected values must come from an independent source of truth: a known-good literal, a worked example, the spec.
+- **Copied-logic equivalence tests:** re-implementing an optimized formula inside the test file lets production code regress while the test stays green. Extract the optimized path as a callable production helper, import it directly in the test, and compare it against the simplest naive mathematical reference (in `float64` with tight tolerances across edge flags like bias or normalization for optimized math).
+- **Golden hashes on floating-point pipelines:** asserting byte-exact SHA-256 digests on floating-point outputs breaks across CPUs, OSes, and BLAS builds, degrading into a growing list of "accepted" hashes. Reserve exact golden hashes for byte-deterministic output (serializers, compilers, lockfiles); assert numerical tolerances (`allclose`) and structural invariants on floating-point pipelines.
 - **Horizontal slicing:** writing all tests first, then all implementation. Bulk tests verify _imagined_ behavior: you test the _shape_ of things rather than user-facing behavior, the tests go insensitive to real changes, and you commit to test structure before understanding the implementation. Work in **vertical slices** instead: one test → one implementation → repeat, each test a **tracer bullet** that responds to what the last cycle taught you.
 
 ## Rules of the loop

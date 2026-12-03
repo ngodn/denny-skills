@@ -38,6 +38,14 @@ An effect can be null on average and still be a strong predictor of the tail: th
 
 Distinguish a **feature** (something a model may learn from, weighted alongside everything else) from a **gate** (a hard rule that vetoes or forces a decision on its own). An idea that fails as a standalone gate can still ship as a model feature, and the reverse also happens: something real as a decision trigger even though it has no value as a general-purpose predictor. Don't discard an idea just because it failed in the wrong role. Retest it in the other one before writing it off entirely.
 
+## Optimization and tuning hygiene
+
+- **Anti-Goodhart guards before optimizing:** black-box optimizers exploit degenerate shortcuts (empty strings, 1-token answers, trivial constants) to beat an unguarded score. Penalize degenerate outputs explicitly and normalize formatting quirks (such as markdown emphasis or curly quotes) before running the first trial.
+- **Guardrail metric next to the target:** optimizing a single objective silently degrades quality or preservation. Pair every target metric with a quality or preservation guardrail as a multi-objective optimization rather than chasing the target alone.
+- **Shadow metrics before promoting an evaluator:** adding an unvalidated metric straight into an objective distorts the Pareto front. Run candidate evaluators as shadow metrics (computed and logged every trial, not optimized) to compare them against existing scores before optimizing on them.
+- **Paired A/B from one resident baseline:** reloading heavy models or evaluating on different slices introduces load variance and doubles memory cost. Express reversible variants as lightweight overlays or toggleable adapters so baseline and variant are measured side by side from one resident instance on identical inputs.
+- **Shape the search space for multivariate samplers:** dynamic or conditional parameter sets break multivariate samplers (such as multivariate TPE), variable bounds warp correlations, and continuous ranges almost never land on exact zero. Keep the sampled parameter set fixed across trials, express dependent bounds as `[0, 1]` ratios of the outer bound, use log scales for weights spanning orders of magnitude, and clamp a slightly negative lower bound to `0` when "off" is a desired state.
+
 ## Verdict vocabulary
 
 Apply one of these to every finding, consistently, and record the reason:

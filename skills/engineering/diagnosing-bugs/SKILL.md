@@ -115,6 +115,13 @@ Tool preference:
 
 When the fault could be in any of several independent layers, verify each one in order, live, with a real probe: not a guess, and not by re-checking a layer that was already healthy last time, since which layer is actually broken can move between incidents. Fix only the first failing layer, then re-verify from the top; don't assume the fix cascades. See [LAYERED-SYSTEMS.md](LAYERED-SYSTEMS.md) for the full discipline, including one-variable-at-a-time changes on a live system, telling "same bug" from "new bug" with a stable signal, why a vendor's success message isn't evidence, and why spinning, idle, and blocked look identical without a stack trace.
 
+### Common runtime traps
+
+- **Fail-fast startup probes and invariant checks:** silent offloading, misspelled labels, and runtime dtype/cache bugs can waste hours before crashing or silently scoring zero. After initializing a heavy or external resource, assert residency invariants (no unexpected meta/offloaded state), validate configured labels/enums against the live target's declared schema, and run a 1-step smoke call in the real runtime mode (with caches enabled).
+- **Walk exception chains for the real message:** wrapped errors often surface an empty or generic outer message while the real cause sits deeper. Walk `__cause__` and `__context__` to print the first non-empty message, falling back to the full traceback only if every link is blank.
+- **Interrupts masked inside wrapped exceptions:** third-party libraries often catch `KeyboardInterrupt` (Ctrl+C) and re-raise it wrapped inside a generic runtime error, turning a clean user stop into a misleading crash. Inspect both the caught exception and its `__context__` / cause chain when detecting user interrupts.
+- **Unprotected hooks and listeners leak on error:** registering forward hooks, event listeners, or global overrides (`sys.excepthook`) without cleanup leaks memory and corrupts subsequent runs after an exception or interrupt. Always pair registration and removal inside `try/finally` or a context manager (`ExitStack`).
+
 ## Phase 5: Fix + regression test
 
 Write the regression test **before the fix**, but only if there is a **correct seam** for it.

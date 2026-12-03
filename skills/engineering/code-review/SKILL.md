@@ -55,19 +55,25 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 - **Middle Man**: a class or function that mostly just delegates onward. → cut it, call the real target direct.
 - **Refused Bequest**: a subclass or implementer that ignores or overrides most of what it inherits. → drop the inheritance, use composition.
 
+Along with the smell baseline, check three diff-hygiene rules (again overridden by documented repo standards):
+
+- **Reasoned suppressions and casts**: unexplained lint ignores, type ignores, and explicit casts hide real bugs. → require a short comment on every suppression or cast stating the invariant or upstream issue that justifies it.
+- **One semantic change per PR**: drive-by formatting, comment churn, or unrelated refactors inflate diffs and mask regressions. → flag unrelated edits so they move to their own change.
+- **Documented default config stays in sync**: adding, renaming, or removing a config key without updating the documented default or example config file causes silent config drift. → verify the documented default config file is updated in the same change (and in matching field order where ordered).
+
 ### 4. Spawn both sub-agents in parallel
 
 **Standards sub-agent prompt**: include:
 
 - The full diff command and commit list.
-- The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full; the sub-agent has no other access to it.
-- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls. Documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
+- The list of standards-source files you found in step 3, **plus the smell baseline and diff-hygiene rules from step 3** pasted in full; the sub-agent has no other access to them.
+- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell or diff-hygiene breach you spot: name it and quote the hunk. Distinguish hard violations from judgement calls. Documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words. Do not invoke code-review or spawn further sub-agents; review directly."
 
 **Spec sub-agent prompt**: include:
 
 - The diff command and commit list.
 - The path or fetched contents of the spec.
-- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words."
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words. Do not invoke code-review or spawn further sub-agents; review directly."
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
 

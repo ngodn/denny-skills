@@ -13,13 +13,15 @@ Type `/verifying-claims`, or the agent reaches for it automatically when the tas
 | About to state that a deploy, restart, or vendor call succeeded | `verifying-claims` |
 | A test needs to confirm a state change actually happened | `verifying-claims`, for the self-verifying-test rule |
 | A number or competitive claim is going into a document | `verifying-claims`'s two-check rule |
+| An exported artifact is about to be called valid or reproducible | `verifying-claims`, for provenance and SHA-256 digest checks |
+| A sharp metric gain needs checking against degenerate outputs | `verifying-claims`, before reporting the score as a win |
 | An external API or SDK's behavior needs describing | `verifying-claims`, before writing it from memory |
 | A process looks stuck and you need to know if it's actually hung | `verifying-claims`'s wedged-process section |
 | The result itself, not just the claim about it, needs statistical scrutiny | [testing-hypotheses](../engineering/testing-hypotheses.md) |
 
 ## Weak signals versus proof
 
-The skill's core move is a table of things that look like evidence and aren't: `docker ps` showing a container running, an SDK returning success, an exception not being thrown, flat CPU usage on a process. Each has a specific replacement: the service's own logs, the vendor's backend log or the artifact it should have produced, an independent read-back of the property the call should have changed, a symbolized stack trace. None of the weak signals are wrong to look at, they just don't answer the question being asked of them.
+The skill's core move is a table of things that look like evidence and aren't: `docker ps` showing a container running, an SDK returning success, an exception not being thrown, flat CPU usage on a process, a build or export exiting 0 with files on disk. Each has a specific replacement: the service's own logs, the vendor's backend log or the artifact it should have produced, an independent read-back of the property the call should have changed, a symbolized stack trace, verified SHA-256 digests plus recorded provenance (tool revision, pinned inputs, resolved config). None of the weak signals are wrong to look at, they just don't answer the question being asked of them. The same skepticism applies to metric gains: inspect sample raw outputs and non-degeneracy invariants before treating an improved score as real progress.
 
 ## The two-check rule for anything written down
 
@@ -52,6 +54,7 @@ Because a real one has silently downloaded the wrong architecture, failed to mov
 - A "the deploy succeeded" or "the service is healthy" claim comes with a log line, not a process-status screenshot.
 - A test that asserts a state change reads the changed property back independently, rather than asserting on the absence of an exception.
 - Every number in a document you can point at has a source next to it, and no hedge ranges sit where a single figure belongs.
+- Claims that an exported artifact is intact or reproducible come with verified SHA-256 digests and provenance, and reported metric gains are checked against raw sample outputs for degenerate shortcuts.
 - A "this API does X" claim traces to a fetched response or a doc link, not to memory.
 
 ## Where it fits

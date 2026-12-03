@@ -75,3 +75,13 @@ test("calculateTotal sums line items", () => {
   expect(calculateTotal([{ price: 10 }, { price: 5 }])).toBe(15);
 });
 ```
+
+## Isolation, E2E Fixtures, and Numerical Equivalence
+
+**Unit test isolation:** config and CLI unit tests must strip ambient app environment variables, use a temporary working directory, and patch process arguments so local dotfiles or env vars never leak into assertions.
+
+**Tiny pinned end-to-end fixtures:** use minimal real artifacts (tiny models, 5-row datasets) pinned by commit hash and executed through the real CLI and config file. Put a short comment at the top of each fixture stating the exact architecture variant or invariant it guards.
+
+**Golden hashes vs tolerances:** use exact SHA-256 checksums only when output is byte-deterministic (serialized formats, lockfiles, compiled text). For floating-point numerical or ML pipelines across varied hardware, assert tolerances (`allclose` on outputs or metrics) plus structural checks instead of chasing per-runner hash variants.
+
+**Float64 equivalence tests for optimized math:** extract the optimized routine into a pure helper in production code, import it into the test (never copy-paste the formula into the test), and assert agreement against the naive reference in `float64` (for example `rtol=1e-9, atol=1e-9`) across every flag combination (such as with/without bias and normalization).

@@ -19,6 +19,7 @@ Before concluding anything from a log, journal, or internal record, identify whi
 | Did the vendor call succeed | The SDK or API returning a success response | The vendor's own backend log, or the artifact the call was supposed to produce |
 | Did the state actually change | No exception was thrown | Independently reading back the property the call should have affected |
 | Is a process wedged or correctly waiting | Flat CPU usage over a few seconds | A symbolized native stack trace |
+| Is a produced artifact intact and reproducible | The build or export exited 0 with files on disk | Verified SHA-256 digests of emitted files plus recorded provenance (tool revision, pinned inputs, resolved config) |
 
 "Up" and "running" describe the container or the process, not the thing running inside it. Read the logs.
 
@@ -29,6 +30,14 @@ Before concluding anything from a log, journal, or internal record, identify whi
 ## Validate the instrument before trusting the measurement
 
 Before trusting any measurement, run a control case that is expected to fail. If the control does not fail as expected, the whole measurement is suspect, not just the one result you were checking. A broken reading reported as a real finding (a value stuck at a constant, a query whose control row itself fails, a circular check) costs more time than the control would have.
+
+## Check a metric gain is not a degenerate artifact
+
+A sharp metric improvement can come from a degenerate shortcut (empty outputs, trivial constant responses, dropped rows) that wins the formula while breaking actual behavior. Before reporting a metric gain, inspect sample raw outputs directly and verify non-degeneracy invariants (length, coverage, valid format) alongside the score.
+
+## Verify artifact provenance and digests
+
+An export or build exiting 0 does not prove the emitted files are intact or trace back to the claimed inputs. Before stating that an artifact is valid or reproducible, verify SHA-256 checksums of the produced files and check recorded provenance (tool revision, pinned external inputs, resolved config). When designing manifests, environment diffing, or replayable pipelines, call the Skill tool with "reproducible-runs".
 
 ## Research real behavior, don't assert it from memory
 
