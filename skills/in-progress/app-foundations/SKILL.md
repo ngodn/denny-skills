@@ -18,6 +18,7 @@ The parts every serious app needs, whatever the stack: a UI that reads from loca
 | Offline-first and sync | [OFFLINE-AND-SYNC.md](OFFLINE-AND-SYNC.md) | The app must work with no network, or writes are queued on the device. |
 | Frontend and UI architecture | [FRONTEND.md](FRONTEND.md) | Screens, state, lists, forms, design system, accessibility, hardware input. |
 | API design and backend logic | [API-AND-BACKEND.md](API-AND-BACKEND.md) | Endpoints, domain rules, crate or module layout, outbound integrations. |
+| Configuration and settings | [CONFIGURATION.md](CONFIGURATION.md) | Layered config precedence, config files, export privacy, secrets boundary, headless CLI/job options. |
 | Database and storage | [DATA-AND-STORAGE.md](DATA-AND-STORAGE.md) | Schema, migrations, ids, time, pools, on-device storage, files. |
 | Auth and permissions | [AUTH-AND-PERMISSIONS.md](AUTH-AND-PERMISSIONS.md) | Sign-in, token validation, roles, shared devices, second-person approval. |
 | Security and row-level security | [SECURITY-AND-RLS.md](SECURITY-AND-RLS.md) | Secrets, multi-tenant data, RLS policies, supply chain, hardening. |
@@ -31,6 +32,7 @@ The parts every serious app needs, whatever the stack: a UI that reads from loca
 - Anything that writes inside a database transaction, moves a balance, or coordinates writes across services: call the Skill tool with `acid-transactions`. These files link to it instead of repeating it.
 - Designing the device-side queue, sync protocol and conflict handling in depth: call the Skill tool with `offline-first-sync`.
 - Sharing one Rust core between a server and Android or iOS apps: call the Skill tool with `rust-mobile-core`.
+- Checkpointing, graceful interrupts, and preserving long-running compute across failures: call the Skill tool with "long-running-jobs".
 
 ## Rules that cut across every topic
 

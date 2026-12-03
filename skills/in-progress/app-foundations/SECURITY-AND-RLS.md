@@ -23,6 +23,7 @@ RLS is a backstop, not the permission model. Authorization still happens in the 
 ## Secrets
 
 - No secrets in code, images, config files in git, or env files in git. Use the platform secret store and workload identity where it exists.
+- Keep secrets out of serializable settings models so no config export, checkpoint, or manifest path can dump them (see [CONFIGURATION.md](CONFIGURATION.md)); avoid persisting login credentials to disk on shared or rented hosts.
 - Wrap secrets in a type that redacts itself in debug output, and never derive debug printing on structs that hold tokens. TLS libraries have shipped advisories for exactly this.
 - Mark the `Authorization` header (and cookies, if any) as sensitive in the HTTP tracing layer so it never reaches logs.
 - Log ids (request, device, actor), never raw tokens or full payloads at info level.
@@ -55,6 +56,6 @@ RLS is a backstop, not the permission model. Authorization still happens in the 
 - [ ] App role does not own tables and has no `BYPASSRLS`; tenant tables have RLS enabled and forced.
 - [ ] Caller context set with `SET LOCAL` per transaction.
 - [ ] Cross-tenant read and write tests exist and pass.
-- [ ] Secrets come from a secret store, redact in debug output, and never reach logs.
+- [ ] Secrets come from a secret store, stay out of serializable settings models, redact in debug output, and never reach logs.
 - [ ] Hash chain checkpoints are signed and exported outside the database.
 - [ ] Lockfile committed; advisory checks run on PRs and daily.

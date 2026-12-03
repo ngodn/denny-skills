@@ -13,7 +13,8 @@ Start from two numbers agreed with whoever owns the business: **RPO** (how much 
 4. **Contain failures per request.** A panic or unhandled exception in one handler returns a 500; it does not kill the process and every other in-flight request. In Rust that means keeping `panic = "unwind"` on servers.
 5. **Backpressure everywhere.** Request body limits, per-route timeouts, a global concurrency limit with load shedding, a short pool acquire timeout (a few seconds) so overload returns 503 instead of piling up, and bounded channels and queues.
 6. **Workers recover from their own crashes.** Leased work (outbox rows, jobs) has a lease expiry and a sweeper that returns expired leases to pending. Every job is idempotent so a re-run is safe.
-7. **Migrations before traffic.** Run them as a one-off job, keep them backward compatible with the running version (expand, deploy, contract), and never run them from every replica at start-up.
+7. **Preserve long-running work across per-action failures.** An unhandled error during a post-compute action (wrong save path, expired token, network hiccup) can discard hours of completed work. Wrap each post-compute or interactive action in its own error boundary so failures report cleanly and return to recovery instead of terminating the session. For incremental checkpointing, graceful interrupts, and compute preservation, call the Skill tool with "long-running-jobs".
+8. **Migrations before traffic.** Run them as a one-off job, keep them backward compatible with the running version (expand, deploy, contract), and never run them from every replica at start-up.
 
 ## Data protection
 
@@ -44,6 +45,6 @@ Start from two numbers agreed with whoever owns the business: **RPO** (how much 
 - [ ] Liveness, readiness and startup probes have distinct checks.
 - [ ] Graceful shutdown drains within the platform grace period and flushes telemetry.
 - [ ] Body limits, timeouts, concurrency limit, load shedding, short pool acquire timeout, bounded queues.
-- [ ] Leased work has expiry and a sweeper; jobs are idempotent.
+- [ ] Leased work has expiry and a sweeper; jobs are idempotent, and long-running work isolates per-action failures so completed compute is preserved.
 - [ ] Restore drill done and timed in the last quarter.
 - [ ] Server accepts the previous client wire version.
