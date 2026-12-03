@@ -1,6 +1,6 @@
 ---
 name: office-browser
-description: Work in the user's real, signed-in Google Chrome profile (office accounts such as Jira, Confluence, Google Workspace, internal portals) through one long-lived chrome-devtools connection, so Chrome asks to allow debugging only once. Use when office or web work needs the user's logged-in browser: reading or filling a web app, checking a ticket or page, downloading a report, or debugging a page in their session.
+description: "Work in the user's real, signed-in Google Chrome profile (office accounts such as Jira, Confluence, Google Workspace, internal portals) through one long-lived chrome-devtools connection, so Chrome asks to allow debugging only once. Use when office or web work needs the user's logged-in browser: reading or filling a web app, checking a ticket or page, downloading a report, or debugging a page in their session."
 ---
 
 # Office browser

@@ -1,6 +1,6 @@
 ---
 name: agent-comms
-description: Talk to other agents on this machine or on the user's other machines: Claude Code sessions, Codex sessions and exec lanes, and Antigravity (agy, Google's Gemini agent). Use when messaging or answering a peer session, reporting on what other sessions are doing, launching or correcting a lane from another vendor, letting a non-Claude agent reach a Claude session, reaching an agent or starting a lane on another machine (home PC, laptop) over Tailscale, or settling who owns a shared resource (a game, an editor, the GPU).
+description: "Talk to other agents on this machine or on the user's other machines: Claude Code sessions, Codex sessions and exec lanes, and Antigravity (agy, Google's Gemini agent). Use when messaging or answering a peer session, reporting on what other sessions are doing, launching or correcting a lane from another vendor, letting a non-Claude agent reach a Claude session, reaching an agent or starting a lane on another machine (home PC, laptop) over Tailscale, or settling who owns a shared resource (a game, an editor, the GPU)."
 ---
 
 # Agent comms
