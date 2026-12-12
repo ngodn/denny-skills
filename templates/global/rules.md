@@ -79,6 +79,14 @@ When a command needs root or administrator rights, use the mechanism that fits t
 - **Verify after acting.** Confirm the file landed, the value stuck, the write took. Do not report done from the absence of an error.
 - **Never claim inability when the tool could just be installed.** Use a headless browser, a package manager, whatever the job needs.
 
+## Video encoding: GPU first
+
+- **Encode video on the GPU by default** (ffmpeg or any other encoder). Check which hardware encoders exist first (`ffmpeg -hide_banner -encoders | grep -E 'nvenc|vaapi|qsv|amf|videotoolbox|mf'`, plus the GPU vendor) and use the one that fits: `h264_nvenc`/`hevc_nvenc` on NVIDIA, `h264_vaapi` or `h264_qsv` on Intel or AMD under Linux, `h264_amf` on AMD under Windows, `h264_videotoolbox` on macOS.
+- **Ask before using a CPU encoder** (`libx264`, `libx265`, `libsvtav1`, `libvpx`). Say why the GPU will not do (no hardware encoder, a codec or pixel format it cannot encode, a quality need at a very low bitrate) and roughly how much longer the CPU will take. Then wait for a yes.
+- **For a size cap,** use the GPU encoder's bitrate mode (`-rc vbr -b:v ... -maxrate ...` on NVENC) with a margin under the cap, not a two-pass CPU encode.
+- **A trim or remux with no re-encode** (`-c copy`) uses neither and is instant. Say that the cut snaps to the keyframe before the requested start.
+- Reason: people are usually waiting on the file. A two-pass CPU encode of a long 4K clip took several minutes that the GPU would have finished in one or two, for a quality gain nobody asked for.
+
 ## Working efficiently
 
 - **Run expensive things once.** Never re-run a slow test suite just to view the output differently: capture it to a file or use the exit code. Distinguish your own failure from a flaky fixture before re-running anything.
