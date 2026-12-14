@@ -13,6 +13,7 @@ Reach for it before designing an object-type schema on Assets, before writing AQ
 | The situation | Reach for |
 |---|---|
 | Designing a schema, or estimating how many attributes a deep taxonomy needs | `jsm-assets` |
+| Setting cross-schema references via External Import or Jira Automation | `jsm-assets`, [CROSS-SCHEMA-AUTOMATION.md](../../skills/engineering/jsm-assets/CROSS-SCHEMA-AUTOMATION.md) |
 | An AQL query against a Textarea attribute returns a 400 | `jsm-assets` |
 | A count from a paged AQL response looks capped at 1,000 | `jsm-assets` |
 | Sizing a bulk job against the rate limit | `jsm-assets` |
@@ -26,7 +27,7 @@ The core numbers: Text attributes cap at 255 characters, Textarea at 10,000, 120
 
 Two behaviours matter more than the numbers. Textarea attributes are not AQL-searchable at all: a query filtering on one returns `HTTP 400 {"errorMessages":["Text area attributes are no longer supported in AQL."]}`, even though the same attribute's value comes back fine in results when attributes are included. Only the filter clause is blocked, not the read. And attribute inheritance does not work: a child object type shares zero attribute ids with its parent even when an inherited flag looks configured, so every leaf in a deep taxonomy needs its own copy of every shared attribute.
 
-The skill's [SCHEMA-DESIGN.md](../../skills/engineering/jsm-assets/SCHEMA-DESIGN.md) sibling file goes further: canonical key design, where a grouping node belongs in a taxonomy, the cascading-select emulation pattern (mirror objects matched by parent and name, since Assets has no native cascading select across arbitrary depth), and a three-decision checklist for adding a vendor/contract register to an existing schema.
+The skill's [SCHEMA-DESIGN.md](../../skills/engineering/jsm-assets/SCHEMA-DESIGN.md) sibling file goes further: canonical key design, where a grouping node belongs in a taxonomy, the cascading-select emulation pattern (mirror objects matched by parent and name, since Assets has no native cascading select across arbitrary depth), and a three-decision checklist for adding a vendor/contract register to an existing schema. [CROSS-SCHEMA-AUTOMATION.md](../../skills/engineering/jsm-assets/CROSS-SCHEMA-AUTOMATION.md) covers External Import's same-schema/same-import reference rule, why schema layout cannot be changed later, measured Jira Automation timings and step counts under the 100-object branch cap and 60-minute processing limit, the drift-check pattern, and the `Edit object` picker timeout.
 
 ## Common questions
 
@@ -42,6 +43,10 @@ Effective visibility comes from the object type's own "Users" role, not the sche
 
 The reference-type identifier (the target type's reference-type uuid) is a separate field from the target object type id, and omitting it does not error. It silently creates a non-reference attribute that looks right in a quick glance at the schema but has no reference behaviour.
 
+**Why does External Import fail with `UNKNOWN_REFERENCE` when linking to another schema, and can Jira Automation fill the gap at scale?**
+
+External Import only resolves references when both object types live in the same schema and are mapped in the same import (`JSDCLOUD-11024`), and Assets Cloud has no way to move object types or objects between schemas later (`JSDCLOUD-19033`). Jira Automation can bridge low-volume cross-schema links, but `Branch on AQL` caps silently at 100 objects per run and measured runs burn about 10 seconds of processing time per object (~350 objects per 12 hours under the 60-minute cap). Consolidate linked CMDB types into one schema before initial load, or use an Assets REST API script for volume.
+
 ## It's working if
 
 - A schema design states attribute-per-leaf costs up front, accounting for the lack of inheritance, instead of discovering the true attribute count after the taxonomy is half-built.
@@ -49,6 +54,7 @@ The reference-type identifier (the target type's reference-type uuid) is a separ
 - A count anywhere in the code comes from the dedicated count endpoint, never from a paged response's `total` field.
 - Visibility grants are applied on the named object types, not on a root node relying on inheritance.
 - A bulk job includes a retry adapter with backoff and is sized against the documented rate limit rather than a guessed concurrency level.
+- Cross-schema layout is decided before initial load, and any high-volume cross-schema linking uses an Assets REST API script rather than Jira Automation.
 
 ## Where it fits
 

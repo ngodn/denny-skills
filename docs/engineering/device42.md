@@ -1,6 +1,6 @@
 ## What it does
 
-`device42` is a working reference for running Device42 discovery reliably and querying its data through DOQL. It covers the appliance architecture (Main Appliance, Remote Collector, Windows Discovery Service), Windows and SNMP discovery ports and authentication, least-privilege service account design, and the quirks of DOQL and the cloud resource data model.
+`device42` is a working reference for running Device42 discovery reliably, querying its data through DOQL, and scoping the official Device42 for JSM Assets app. It covers the appliance architecture (Main Appliance, Remote Collector, Windows Discovery Service), Windows and SNMP discovery ports and authentication, least-privilege service account design, the quirks of DOQL and the cloud resource data model, and what the official JSM Assets connector can and cannot do.
 
 The defining constraint: Windows and Linux/Unix discovery jobs do not ping a target before connecting, so in an ICMP-blocked network they don't fail fast, they fail slow, running every unreachable host to a full connection timeout.
 
@@ -13,6 +13,7 @@ Type `/device42`, or the agent reaches for it automatically when a Device42 task
 | Setting up or debugging a Windows, Linux/Unix, or SNMP discovery job | `device42` |
 | Designing a least-privilege discovery service account | `device42` |
 | Writing or debugging a DOQL query, or working with the cloud resource views | `device42` |
+| Scoping or debugging the official Device42 for JSM Assets (Insight Connect) app | `device42`, paired with [jsm-assets](../engineering/jsm-assets.md) |
 | Designing the sync itself, once data is out of Device42 and going into another CMDB | [cmdb-sync](../engineering/cmdb-sync.md) |
 | Choosing an isolation level or lock for the sync's own writes | [acid-transactions](../engineering/acid-transactions.md) |
 
@@ -46,6 +47,10 @@ Some agents localize the SNMPv3 key to the device's own engine ID. A config line
 
 Two syntax patterns cause a flat 500: a regex brace quantifier like `{2}`, and a SQL line comment (`--`) anywhere in the query, even a trailing one after otherwise valid SQL. Write the regex out longhand and keep notes outside the query string.
 
+**Why did the official Device42 for JSM Assets app let me map a cross-schema reference and then fail the sync with `UNKNOWN_REFERENCE`?**
+
+The field-mapping UI loads cross-schema target attributes, but its Object Type picker is limited to the import's own schema and Assets External Imports require both object types to live in the same schema and be mapped in the same import. Syncing fails at step 3 of 7 with zero objects created; one bad mapping row fails the entire import, and all mapped types in one import share a single schedule and the 250 MB / 24-hour ceiling.
+
 ## It's working if
 
 - A Windows or Linux/Unix discovery job is built from a known target list, not a speculative subnet sweep, in any environment where ICMP might be blocked.
@@ -55,4 +60,4 @@ Two syntax patterns cause a flat 500: a regex brace quantifier like `{2}`, and a
 
 ## Where it fits
 
-`device42` is a **reach-for-it-anytime standalone**: platform reference for one specific CMDB/discovery product, not a step in a chain. Its natural neighbour is [cmdb-sync](../engineering/cmdb-sync.md), which picks up once data needs to move from Device42, or any other source, into a target CMDB. For the whole map, [ask-denny](../engineering/ask-denny.md).
+`device42` is a **reach-for-it-anytime standalone**: platform reference for one specific CMDB/discovery product, not a step in a chain. Its natural neighbours are [cmdb-sync](../engineering/cmdb-sync.md), which picks up once data needs to move from Device42 into another CMDB, and [jsm-assets](../engineering/jsm-assets.md), which holds the JSM Assets limits underneath the official Device42 connector. For the whole map, [ask-denny](../engineering/ask-denny.md).

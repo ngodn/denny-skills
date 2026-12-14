@@ -1,6 +1,6 @@
 ---
 name: device42
-description: Working reference for Device42 discovery, authentication, and DOQL querying. Use when the user sets up or troubleshoots a Device42 discovery job (WMI, SSH, SNMP), configures a Windows Discovery Service or WMI enabler script, designs a least-privilege discovery account, debugs discovery in an ICMP-blocked network, writes or debugs a DOQL query, or works with Device42's cloud resource or agent data model.
+description: Working reference for Device42 discovery, authentication, DOQL querying, and the official Device42 for JSM Assets app. Use when the user sets up or troubleshoots a Device42 discovery job (WMI, SSH, SNMP), configures a Windows Discovery Service or WMI enabler script, designs a least-privilege discovery account, debugs discovery in an ICMP-blocked network, writes or debugs a DOQL query, works with Device42's cloud resource or agent data model, or configures or scopes the official Device42 for JSM Assets (Insight Connect) app.
 ---
 
 # Device42
@@ -71,3 +71,17 @@ Agentless (WMI/SSH/SNMP from an RC or WDS) is the default. The installable agent
 A security review flagging "network-wide WMI execution" or "full Hyper-V admin access" on a discovery account usually traces back to specific product features, not misconfigured WMI rights: the documented minimum WMI grant already excludes remote code execution. The two real drivers are ADM's local-admin requirement and a Hyper-V-visibility fallback some versions implement via full Hyper-V Administrators membership instead of a scoped read path.
 
 A defensible remediation: hybrid deployment, an agent on the sensitive segments and Hyper-V hosts, agentless everywhere else re-scoped to the documented minimum with firewall rules limited to the collector's own address, tiered service accounts instead of one shared account, interactive logon denied on the account, and alerting on any interactive logon for that account as a canary.
+
+## Official Device42 for JSM Assets app
+
+The official **Device42 for Jira Service Management Assets** ("Device42 Insight Connect") Atlassian Connect app is configured strictly through the Jira UI (no public REST API for its import configs, mappings, or sync triggers) and rides on JSM Assets External Imports. Sandbox-verified behaviour and documented limits (checked 2026-12-14):
+
+- **What it does:** accepts either a saved DOQL query name or raw DOQL SQL directly in its DOQL field; supports same-schema, same-import references (including multi-value / unlimited references via `Query DOQL` and `Internal filter`); auto-creates schema-scoped reference types during a valid sync without overwriting pre-created global `Reference` attributes.
+- **Object type picker is limited to the import's own schema:** `Add object to sync` only lists object types in the import's target schema, even when another schema has `Allow others to select objects from this schema` enabled.
+- **References require both object types in the same schema and the same import:** the field-mapping UI still lets you pick cross-schema reference attributes and loads their target attributes, so the misconfiguration only surfaces at sync time. Syncing fails at Processing step 3 of 7 with `UNKNOWN_REFERENCE: <ObjectType>` and creates zero objects whenever the target type lives in another schema or is not mapped in the same import (ordered before the referencing type).
+- **One bad mapping row fails the whole import:** a deleted or recreated Assets attribute fails Processing step 3 of 7 for the entire import (`Misconfiguration error`, attribute ID not found); the app never recreates deleted attributes. Its UI also caches attribute dropdowns and IDs until a full page reload (an `Insight attribute` dropdown can render empty or hold stale IDs until reloaded).
+- **Shared import size and time limits:** every object type in one import shares Atlassian's External Imports ceiling of **250 MB** per chunk and **250 MB** total across all chunks, plus a **24-hour** execution expiry window for all data sets.
+- **One schedule per import:** all object types mapped in one import share a single UTC cron cadence. Because referenced types must sit in the same import, you cannot sync fast-changing types hourly and high-volume types weekly inside one linked import.
+- **Delete quirk:** the app refuses to delete an Object Schema Import while any mapped object type inside it is enabled; disable every mapped type first, then delete the import.
+
+Call the Skill tool with `"jsm-assets"` for the underlying JSM Assets External Import, schema-move, and Jira Automation cross-schema limits.

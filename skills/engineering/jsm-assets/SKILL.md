@@ -1,6 +1,6 @@
 ---
 name: jsm-assets
-description: Limits-and-gotchas reference for Jira Service Management Assets (Cloud) as a data platform. Use when the user is designing an object-type schema on JSM Assets, writing AQL, building bulk import/export or sync code against the Assets REST API, hitting an unexpected AQL or attribute error, sizing a batch job against the rate limit, or deciding where visibility/RBAC grants belong on an Assets schema.
+description: Limits-and-gotchas reference for Jira Service Management Assets (Cloud) as a data platform. Use when the user is designing an object-type schema on JSM Assets, writing AQL, building bulk import/export or sync code against the Assets REST API, wiring cross-schema references or External Imports, sizing Jira Automation rules over Assets objects, hitting an unexpected AQL or attribute error, sizing a batch job against the rate limit, or deciding where visibility/RBAC grants belong on an Assets schema.
 ---
 
 # JSM Assets (Cloud)
@@ -78,18 +78,24 @@ Moving an object type to a new parent in a live schema: use the position endpoin
 
 Strongly prefer the position endpoint over delete-and-recreate for restructuring a live schema; delete-and-recreate loses every object under the moved type.
 
+`POST /objecttype/{id}/position` only moves within the **same** schema. There is **no move of object types or objects between schemas** in UI or API (`JSDCLOUD-19033`, `JSDCLOUD-10000`), so decide schema layout before the first load.
+
 ## Visibility model
 
 The documentation describes visibility as a schema-level grant. In practice, effective visibility comes from the object type's own "Users" role, not the schema-level grant. A scoped subtree enforces correctly with the schema-level grant left empty, as long as the specific object types are populated.
 
 Apply grants on the specific object types a person or team actually needs, never as a shortcut through a tidier root-level grant that relies on inheritance. This has been re-broken and re-learned three separate times: someone applies a grant at a root node expecting it to cover the subtree, it does not reliably hold, and access silently fails for a leaf type. Grant explicitly on every type that needs it.
 
-## Workflow and automation mechanics
+## Workflow, External Import, and automation mechanics
 
-- The object-lookup step in workflow/automation config caps at a low count (around 100, sometimes lower depending on configuration). Anything bulk needs a direct REST call instead of the built-in lookup step.
+- **External Import references require same schema and same import:** External Import only resolves references when both object types live in the same schema and are mapped in the same import; otherwise it fails with `UNKNOWN_REFERENCE` and creates nothing (`JSDCLOUD-11024`).
+- **`Branch on AQL` caps silently at 100 objects per run** (`JSDCLOUD-10643`; rule editor shows no limit setting; a docs page still prints 50). **`Lookup objects` caps at 500** (`JSDCLOUD-11414`; docs still print 100); it supplies values for `Edit object`, it does not choose which objects get edited (the branch does). Plan roughly 350 objects per 12 hours per rule under the 60-minute processing cap, and use an Assets REST API script for volume.
+- **AQL cannot compare two attributes on one object** (the right side is read as text), and `Edit object`'s attribute picker times out (`504`) if typed letter by letter (paste the full name once and wait).
 - Approval steps support no conditional logic.
 - Placeholders (`${customfield_x}`-style) only work in the filter/scope field, not generally across the config.
 - Status is its own distinct attribute type, not a generic Select. Treat it differently when building forms or automation conditions against it.
+
+Measured Jira Automation timings, step math (`Create variable` between lookups, idle vs unmatched runs), the working drift-check pattern, and multi-branch rules are covered in [CROSS-SCHEMA-AUTOMATION.md](CROSS-SCHEMA-AUTOMATION.md).
 
 ## Field config endpoint
 

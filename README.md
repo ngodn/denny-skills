@@ -225,7 +225,7 @@ An agent makes this worse, not better. It will confidently re-derive a wrong ans
 
 - **Deliverables**: [`/office-docs`](./skills/engineering/office-docs/SKILL.md), [`/client-deliverables`](./skills/productivity/client-deliverables/SKILL.md), [`/slide-decks`](./skills/productivity/slide-decks/SKILL.md), [`/diagrams`](./skills/productivity/diagrams/SKILL.md). How a document, workbook, deck or diagram actually gets produced, and what is allowed in one that leaves the building.
 - **Evidence**: [`/verifying-claims`](./skills/engineering/verifying-claims/SKILL.md), [`/testing-hypotheses`](./skills/engineering/testing-hypotheses/SKILL.md), [`/research-log`](./skills/productivity/research-log/SKILL.md). How to know a thing is true before saying it, how to tell a real effect from a small-sample accident, and where the verdict gets written so nobody reopens it.
-- **Platform references**: [`/device42`](./skills/engineering/device42/SKILL.md), [`/jsm-assets`](./skills/engineering/jsm-assets/SKILL.md), [`/forge-apps`](./skills/engineering/forge-apps/SKILL.md), [`/cmdb-sync`](./skills/engineering/cmdb-sync/SKILL.md). Piles of specific facts about the tools this team works in daily. Read one before writing integration code, not after it fails.
+- **Platform references**: [`/device42`](./skills/engineering/device42/SKILL.md), [`/jsm-assets`](./skills/engineering/jsm-assets/SKILL.md), [`/forge-apps`](./skills/engineering/forge-apps/SKILL.md), [`/freshworks-apps`](./skills/engineering/freshworks-apps/SKILL.md), [`/cmdb-sync`](./skills/engineering/cmdb-sync/SKILL.md). Piles of specific facts about the tools this team works in daily. Read one before writing integration code, not after it fails.
 
 The same idea drives `templates/global/` ([rules.md](./templates/global/rules.md) and [voice.md](./templates/global/voice.md)), the global rules files the installer wires up across harnesses: the working habits that would otherwise have to be re-explained to every agent, on every machine, forever.
 
@@ -275,6 +275,7 @@ Skills for daily code work.
 - **[device42](./skills/engineering/device42/SKILL.md)**: Working reference for Device42 discovery and querying: per-protocol pre-check behaviour, port and privilege requirements, SNMP traps, and DOQL quirks.
 - **[jsm-assets](./skills/engineering/jsm-assets/SKILL.md)**: Working reference for Jira Service Management Assets as a data platform: the hard limits, the AQL and REST gotchas, and the visibility model the docs get wrong.
 - **[forge-apps](./skills/engineering/forge-apps/SKILL.md)**: Build an Atlassian Forge app that does real work: the runtime limits, why async has no user context, storage that isn't the KV store, and the impersonation nuance.
+- **[freshworks-apps](./skills/engineering/freshworks-apps/SKILL.md)**: Build, test, and publish Freshworks Developer Platform apps: Platform 3.0 modules and multi-product installs, VM sandbox and serverless limits, request templates and app-only OAuth, KV/schedule ceilings, coverage gates, review, and trial traps.
 - **[cmdb-sync](./skills/engineering/cmdb-sync/SKILL.md)**: Design an idempotent, resumable sync from an external inventory into a CMDB: identity over keys, reference resolution, relocation, and classify-and-route.
 
 ### Productivity

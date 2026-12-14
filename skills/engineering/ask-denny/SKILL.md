@@ -88,9 +88,10 @@ Model-invoked knowledge bases for tools this team works in daily. Each one is a 
 
 - **`/ue-modding`**: set up a game's extraction and authoring tools, preserve patched CUE4Parse support, fit assets in Blender, cook/package with a compatible Unreal toolchain, or investigate UE4SS runtime behavior. For live gameplay checks while the user works elsewhere, use its window-targeted input and native screenshot guidance. Establish the available tools before assuming the editor or source is unavailable.
 
-- **`/device42`**: discovery and querying: which protocols pre-check reachability and which run to full timeout, port and privilege requirements, the SNMP traps that look like something else, and DOQL's quirks.
-- **`/jsm-assets`**: Jira Service Management Assets as a data platform: the hard limits that change a schema's cost, the AQL and REST gotchas, and the visibility model the documentation gets wrong.
+- **`/device42`**: discovery, querying, and the official Device42 for JSM Assets app: which protocols pre-check reachability and which run to full timeout, port and privilege requirements, SNMP traps, DOQL quirks, and the connector's same-schema, single-schedule, and 250 MB limits.
+- **`/jsm-assets`**: Jira Service Management Assets as a data platform: the hard limits that change a schema's cost, the AQL and REST gotchas, cross-schema External Import and Jira Automation limits, and the visibility model the documentation gets wrong.
 - **`/forge-apps`**: building a Forge app that does real work: the runtime limits, why anything async has no user context and what that forces, storage that is not the key-value store, and the impersonation nuance the docs appear to rule out.
+- **`/freshworks-apps`**: building, testing, and publishing apps on the Freshworks Developer Platform (Freshservice, Freshdesk, Freshdesk Omni, Freshcaller, Freshchat): Platform 3.0 module filtering across product installs, FDK VM sandbox and serverless limits, request templates and app-only OAuth, KV and schedule caps, coverage gates, review, account handoff, and trial traps.
 - **`/cmdb-sync`**: designing a sync from an external inventory into a CMDB: identity over keys, resumability, relocation, and classify-and-route.
 
 ## Other agents on the machine
