@@ -1,46 +1,41 @@
 ---
 name: office-browser
-description: "Work in the user's real, signed-in Google Chrome profile (office accounts such as Jira, Confluence, Google Workspace, internal portals) through one long-lived chrome-devtools connection, so Chrome asks to allow debugging only once. Use when office or web work needs the user's logged-in browser: reading or filling a web app, checking a ticket or page, downloading a report, or debugging a page in their session."
+description: "Work in the user's real, signed-in Google Chrome profiles (one or more work accounts such as Jira, Confluence, Google Workspace, internal portals) through one long-lived chrome-devtools connection, so Chrome asks to allow debugging only once. Use when office or web work needs the user's logged-in browser: reading or filling a web app, checking a ticket or page, downloading a report, or debugging a page in their session."
 ---
 
 # Office browser
 
-The user's real Google Chrome (not Chromium) holds their signed-in work accounts. Agents reach it through the `chrome-office` MCP server: `chrome-devtools-mcp --autoConnect`, which attaches to the running Chrome Stable. **Chrome asks the user to Allow every new debugging connection**, and one connection lasts as long as its MCP server process. So the job is: one Allow at the start, then every browser step through that same connection.
+Google Chrome Stable (not Chromium) holds the user's signed-in office profiles. Drive it through the `chrome-office` MCP server (`chrome-devtools-mcp --autoConnect`). **Chrome prompts the user to Allow every new debugging connection**, and one connection lasts for the MCP server's lifetime: trigger one Allow at the start, then keep every browser step on that connection.
 
-Which profile to work in is a machine fact, not in this skill: read the "Office browser" line in the machine-specific notes of the global instructions (`CLAUDE.md` / `AGENTS.md` / `GEMINI.md`). It names the account and its Chrome profile directory.
+For first-time machine setup (enabling remote debugging, listing profiles, registering `chrome-office`), read [`SETUP.md`](SETUP.md).
+
+## Pick the office profile
+
+Read the `Work browser` lines in the machine-specific notes of the global instructions (`CLAUDE.md` / `AGENTS.md` / `GEMINI.md`). Each line names an account, its Chrome profile directory, which work it serves, and which one is the default.
+
+- Pick the office profile that matches the task; fall back to the default when none is named. Ask the user only when two accounts could fit.
+- State the chosen account in one line before acting.
+- **Keep employer data strictly isolated:** open, paste, and upload each employer's material only inside its own office profile, never across profiles.
 
 ## Start of the job
 
-1. **Check the pieces.** Chrome Stable is running (`pgrep -f /opt/google/chrome/chrome`), remote debugging is on (`~/.config/google-chrome/DevToolsActivePort` exists; the setting survives Chrome restarts, so if it is missing ask the user to open `chrome://inspect/#remote-debugging` and turn it on), and your tool list has `chrome-office` tools. Without them, see Setup below.
-2. **Ask first.** Before any other browser step, tell the user Chrome is about to ask to allow a debugging connection, and wait for them to be ready (AskUserQuestion: "Ready, I'll click Allow" / "Not now"). The dialog raises Chrome, and on a window manager that focuses activated windows it pulls the user over once; that is why it happens now and not mid-task.
-3. **Connect right away.** Call `list_pages` as the first browser call, while the user is watching for the dialog. The job's connection exists once it returns.
-4. **Find an office-profile tab.** For candidate pages, `select_page` (never with `bringToFront`) and check `document.title` or a snapshot for the office account. If the office profile has no tab open at all, open one now, while the user is still at Chrome: `google-chrome-stable --profile-directory="<profile dir>" "<url>"`. This activates the Chrome window, so never do it later in the job.
-5. **Open work tabs in the background.** With the office tab selected, `new_page` with `background: true` opens a tab in that same profile without switching the user's view. It is fully usable: clicks, typing, snapshots and screenshots all work while it stays in the background.
-6. **Confirm the account** on the page (`take_snapshot` shows the signed-in email) before reading or changing anything.
+1. **Check readiness.** Run `python3 -I scripts/chrome_profile.py status`. It verifies Chrome Stable is running (ignoring Chromium and crashpad) and that `DevToolsActivePort` has an active listener rather than a stale file left after Chrome closed. Confirm `chrome-office` tools are available; if not, see [`SETUP.md`](SETUP.md).
+   - If Chrome Stable is closed on Hyprland 0.56+, start it silently on another workspace with `python3 -I scripts/chrome_profile.py open <email-or-dir> --workspace <N>`, which runs `hyprctl dispatch 'hl.dsp.exec_cmd("...", { workspace = "<N> silent" })'` (verified against Hyprland 0.57.2 stubs when Chrome is closed; when Chrome is already running, the existing process creates the window and the workspace rule may not apply, not verified).
+2. **Warn before connecting.** Tell the user Chrome is about to ask to allow debugging and wait for confirmation (e.g. "Ready, I'll click Allow" / "Not now"). The dialog raises Chrome once, so trigger it before work starts.
+3. **Connect once.** Call `list_pages` while the user is watching. Once it returns, the job's connection is live.
+4. **Prove the profile of a tab.** One debugging connection exposes tabs from every open profile in Chrome. Select candidate pages with `select_page` (omitting `bringToFront`) and verify the signed-in email on the page before trusting it. If the chosen office profile has no open tab, open one now while the user is at Chrome: `python3 -I scripts/chrome_profile.py open <email-or-dir> <url>` (activates Chrome, so do this only at startup).
+5. **Open work tabs in the background.** `new_page` opens in the profile of the currently selected tab, so select a verified tab of the chosen office profile first, then call `new_page` with `background: true`. Clicks, fills, snapshots, and screenshots all work on background tabs without shifting focus.
 
 ## During the job
 
-- **Every browser step goes through `chrome-office`.** A Playwright script, `connectOverCDP`, `curl` against port 9222, or a second MCP server each opens a new connection and makes Chrome ask again. Never restart the MCP server mid-job.
-- **One connection per agent job, never shared.** Agents sharing a connection would act on the same tabs and selected page and clash. A subagent or another session starts its own `chrome-office` server and its own prompt, so keep browser steps in this session and hand results over.
-- **Stay out of the user's way.** The browser tools act inside the page through the debugging protocol, so the user's real mouse, keyboard and focus are untouched. Keep it that way: `new_page` always with `background: true`, `select_page` never with `bringToFront`, and never the desktop-control skill (real mouse) for browser work.
-- **Leave the user's tabs alone.** Read them if needed, but never `navigate_page`, click, type or fill in a tab you didn't open with `new_page`; the user may be looking at it. Do the work in your own tabs and close only those (`close_page`).
-- **Writes are the user's call.** Submitting a form, sending a message, changing a ticket, approving anything: show what you will do and get a yes first.
-- Chrome shows a "controlled by automated test software" bar while connected; that is expected.
-- If the connection drops (Chrome restarted, the user clicked Deny, the session restarted), say so and repeat steps 2 and 3. Don't retry silently, since each retry is another prompt.
+- **Check then act.** The user may take over mid-flow. Right before every click or fill, re-read the page (expected URL, heading, or target field) and stop if it changed in a way you did not cause.
+- **Stay on `chrome-office`.** Keep every browser step on this session's `chrome-office` server (never spawn Playwright CDP, `curl` port 9222, a second MCP server, or desktop-control mouse clicks), and do not share a connection across agents or subagents. If the connection drops, tell the user and repeat steps 2 and 3 rather than retrying silently.
+- **Leave the user's tabs untouched.** Work in tabs you opened with `new_page` (`background: true`), omit `bringToFront` on `select_page`, and close only tabs you created.
+- **Confirm before writes.** Before submitting a form, sending a message, editing a ticket, or approving an action, show what you will do and wait for a yes.
+- **Handle secrets safely.** Use `list_network_requests` for status and URLs, or `evaluate_script` with `fetch()` returning only the needed JSON fields. Never call `get_network_request` (it logs live session cookies and auth headers), and never print headers, cookies, storage, or tokens. For password, card, or secret fields, report field names only, never values. Stop at login, SSO, or MFA prompts and let the user complete them.
+- Chrome displays a "controlled by automated test software" banner while connected; that is normal.
 
 ## Other browsers
 
-- The Playwright plugin (`mcp__plugin_playwright_*`) runs its own clean browser with no logins. Use it for public pages and throwaway checks, never for the office profile.
-- The `chrome-devtools` plugin server without `--autoConnect` launches a separate blank Chrome, not the user's.
-
-## Setup (once per machine)
-
-Find the profile directory for an account: `jq -r '.profile.info_cache | to_entries[] | "\(.key)\t\(.value.user_name)"' ~/.config/google-chrome/"Local State"`.
-
-Add the server to each agent, pinned:
-
-- Claude Code: `claude mcp add --scope user chrome-office -- npx -y chrome-devtools-mcp@<version> --autoConnect --no-usage-statistics --no-performance-crux`
-- Codex (`~/.codex/config.toml`): `[mcp_servers.chrome-office]` with `command = "npx"` and the same `args`.
-- Antigravity (`~/.gemini/config/mcp_config.json`): a `chrome-office` entry under `mcpServers` with the same command and args.
-
-The server connects lazily, on its first browser tool call, so sessions that never use the browser never prompt. Since Chrome 136, `--remote-debugging-port` is ignored on the default profile directory, so the `chrome://inspect` toggle plus `--autoConnect` is the way in to the real profile.
+- Use the Playwright plugin (`mcp__plugin_playwright_*`) for public pages and clean throwaway checks, never for signed-in office profiles.
+- A `chrome-devtools` server without `--autoConnect` launches a separate blank Chrome instead of the user's profiles.

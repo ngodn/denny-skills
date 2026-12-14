@@ -1,3 +1,3 @@
 interface:
   display_name: "Office Browser"
-  short_description: "Use the signed-in Chrome profile with one debugging approval"
+  short_description: "Use signed-in work Chrome profiles with one debugging approval"
