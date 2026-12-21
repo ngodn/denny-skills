@@ -175,6 +175,8 @@ Launch it as a tracked background run, read the run folder from its first output
 
 Picking: high effort for the lane's real work, low for relays, lookups and checks.
 
+A lane that builds any part of an app is briefed from the `building-apps` skill (call the Skill tool with "building-apps"): it names the skills for the lane's slice and the owner's decision record the lane reads first.
+
 `scripts/run_lane_unit.sh` takes the same arguments and runs the lane as its own systemd user unit (`lane-<lane>-<time>` under `background.slice`). Use it for any lane that builds, cooks or runs an engine editor: a lane started from an editor or terminal shares that app's cgroup, and under memory pressure systemd-oomd kills the whole cgroup, editor session and every sibling lane included. As a unit the lane also outlives the session that launched it.
 
 `scripts/autoresume.py` restarts Claude lanes that a usage limit cut off ("You've hit your 5-hour limit · resets 6:40am"), with nobody at the keyboard. It runs outside any agent session, so the limit cannot stop it:

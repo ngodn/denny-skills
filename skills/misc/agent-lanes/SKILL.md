@@ -65,6 +65,10 @@ Before any lane starts, show the user one table, then launch. It is done when ev
   brief the lane to build incrementally and to run long builds with output to a log it then reads.
 - End with done criteria, a report path and a short fixed-size summary, then "stop".
 
+## Lanes that build an app
+
+When the work is building, changing, theming or releasing a web or mobile app, the lead calls the Skill tool with "building-apps" first and follows its order of work. Each lane's brief then names the skills for its slice (the table in `building-apps`) and tells the lane to call them before it writes code, plus the owner's decision record to read (`docs/DECISIONS.md`). The lead keeps the parts lanes grade kindly: looking at every screenshot at phone and desktop width, the release, and checking the release in the service's own log.
+
 ## Launch and watch
 
 - Launch with the harness's background-run option so its exit notifies the lead; a detached `nohup` run
@@ -192,6 +196,12 @@ skip the quiet-moment wait: kill the tool subtree it started (compilers, servers
 (`pstree -p <pid>`) and kill by exact pid, never `pkill -f` (it matches its own command line).
 
 ## Research agents
+
+- **A long history goes to several readers, one section each.** A chat transcript, a log or a pile of
+  documents too long for one careful read is split by time or by file into parts a reader can take in
+  whole, one lane per part on the same brief, each writing its own notes file with quotes and
+  timestamps. The lead merges the notes and keeps the judgement. Strip tool output first only when the
+  decisions live in the conversation itself, and give the documents of record their own reader.
 
 - Read the settled decisions first. Before researching rights, licences or store and platform rules,
   read the product's decision record (its GOAL.md decisions table) and other sessions' notes; follow a

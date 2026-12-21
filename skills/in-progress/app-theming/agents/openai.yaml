@@ -1,0 +1,3 @@
+interface:
+  display_name: "App Theming"
+  short_description: "Theme specs, derived colours, contrast floors"
