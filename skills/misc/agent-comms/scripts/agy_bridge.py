@@ -22,6 +22,7 @@ import time
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
+import latest_model  # noqa: E402
 import list_peers  # noqa: E402
 import mail  # noqa: E402
 
@@ -36,16 +37,14 @@ AGY_BASES = {
     "gemini-4-neon": ("gemini 4 neon", "high", ("low", "medium", "high")),
     "gemini-4-carbon": ("gemini 4 carbon", "medium", ("low", "medium", "high")),
     "gemini-4-hydrogen": ("gemini 4 hydrogen", "medium", ("low", "medium", "high")),
-    "claude-opus-5-5": ("claude opus 5.5", "high", ("low", "medium", "high")),
-    "claude-sonnet-5-5": ("claude sonnet 5.5", "medium", ("low", "medium", "high")),
 }
 AGY_ALIASES = {
     "neon": "gemini-4-neon",
     "carbon": "gemini-4-carbon",
     "hydrogen": "gemini-4-hydrogen",
-    "agy-opus": "claude-opus-5-5",
-    "agy-sonnet": "claude-sonnet-5-5",
 }
+# Claude on agy has no version here: agy-opus and agy-sonnet are the newest `agy models` offers.
+AGY_CLAUDE_EFFORT = {"opus": "high", "sonnet": "medium"}
 # Orchestrator: a planner model hands steps to Hydrogen. Takes no effort.
 AGY_ORCHESTRATORS = {
     "orchestrator": "gemini-pro-orchestrator-neon",
@@ -75,11 +74,31 @@ def _retired(m):
     return None
 
 
+def _claude_on_agy(m, strict):
+    """agy-opus[-effort], claude-opus-5-5[-effort] or "Claude Opus 5.5 (High)" -> an agy id, else None."""
+    low = m.lower()
+    short = re.fullmatch(r"agy-(opus|sonnet)(?:-(low|medium|high))?", low)
+    full = re.match(r"claude[- ](opus|sonnet)[- ](\d+(?:[-.]\d+)?)(?:-(low|medium|high)$| \((low|medium|high)\)|$)", low)
+    if not short and not full:
+        return None
+    family = (short or full).group(1)
+    effort = (short.group(2) if short else full.group(3) or full.group(4)) or AGY_CLAUDE_EFFORT[family]
+    if full and strict:  # an exact version somebody asked for
+        return f"claude-{family}-{full.group(2).replace('.', '-')}-{effort}"
+    base = latest_model.latest(family, "agy")
+    if not base:
+        if full:
+            return f"claude-{family}-{full.group(2).replace('.', '-')}-{effort}"
+        raise SystemExit(f"agy_bridge: `agy models` lists no Claude {family}")
+    return f"{base}-{effort}"
+
+
 def normalize_agy_model(m, strict=True):
     """Short name, id or cli.log label -> an id `agy --model` takes.
 
-    strict=False (resuming a conversation that ran on a model agy has since
-    dropped) falls back to the default instead of exiting.
+    strict=False (resuming a conversation) moves a Claude model to its newest
+    version, and falls back to the default for a model agy has since dropped
+    instead of exiting.
     """
     if not m or m == "unknown":
         return AGY_DEFAULT_MODEL
@@ -87,6 +106,9 @@ def normalize_agy_model(m, strict=True):
         return MODEL_SHORT[m]
     if m in AGY_ORCHESTRATORS.values():
         return m
+    claude = _claude_on_agy(m, strict)
+    if claude:
+        return claude
     hint = _retired(m)
     if hint:
         if not strict:

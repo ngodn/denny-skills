@@ -15,11 +15,11 @@
 #
 #   vendor  claude | codex | agy
 #   model   a full model id, or a short name:
-#             claude  opus (Opus 5.5), fable (Fable 5.2), sonnet, haiku (the CLI's own aliases)
+#             claude  opus, fable, sonnet, haiku: the newest version of each (latest_model.py)
 #             codex   astra = gpt-6.2-astra, sol = gpt-6.2-sol (Codex's default), luna = gpt-6-luna (cheap)
 #             agy     neon = gemini-4-neon (the default), carbon = gemini-4-carbon,
-#                     hydrogen = gemini-4-hydrogen, agy-opus = claude-opus-5-5,
-#                     agy-sonnet = claude-sonnet-5-5, orch = Orchestrator (Neon plans,
+#                     hydrogen = gemini-4-hydrogen, agy-opus and agy-sonnet = the newest
+#                     Claude Opus and Sonnet agy offers, orch = Orchestrator (Neon plans,
 #                     Hydrogen executes), orch-carbon, orch-argon
 #                     (agy ids carry the effort: gemini-4-neon-high. Carbon and the Claude
 #                     models stop at high, and we never go above high; Orchestrator takes no effort. argon, flash and
@@ -28,8 +28,9 @@
 #   id      the session/thread/conversation id from the earlier run's id.txt
 #
 # Run folder: <root>/work/agents/<lane>-<stamp>/ with prompt.md, events.jsonl (the vendor's own
-# stream), stderr.log, pid.txt, exit.txt, id.txt, last-message.md, vendor.txt, model.txt, brief.txt, and
-# add-dirs.txt when LANE_ADD_DIRS was set.
+# stream), stderr.log, pid.txt, exit.txt, id.txt, last-message.md, vendor.txt, model.txt (as asked for, so a
+# resumed "opus" lane follows new releases), model-id.txt (what ran), brief.txt, and add-dirs.txt when
+# LANE_ADD_DIRS was set.
 # Prints the run folder first, so a watcher (watch_lane.py) can be pointed at it at once.
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -37,9 +38,10 @@ ORCA="${LANE_ORCA:-}"; if [ "${1:-}" = "--orca" ]; then ORCA=1; shift; fi
 VENDOR="${1:?vendor}"; MODEL="${2:?model}"; EFFORT="${3:?effort}"
 ROOT="$(cd "${4:?root}" && pwd)"; LANE="${5:?lane}"; shift 5
 case "$EFFORT" in low|medium|high) ;; *) echo "effort must be low, medium or high" >&2; exit 2 ;; esac
+ASKED="$MODEL"
 
 case "$VENDOR" in
-  claude) ;;
+  claude) case "$MODEL" in opus|sonnet|haiku|fable) MODEL="$(python3 -I "$SCRIPT_DIR/latest_model.py" "$MODEL")" || exit 2 ;; esac ;;
   codex)
     case "$MODEL" in astra) MODEL=gpt-6.2-astra ;; sol) MODEL=gpt-6.2-sol ;; luna) MODEL=gpt-6-luna ;; esac ;;
   agy)
@@ -47,8 +49,8 @@ case "$VENDOR" in
       neon) MODEL=gemini-4-neon ;;
       carbon) MODEL=gemini-4-carbon ;;
       hydrogen) MODEL=gemini-4-hydrogen ;;
-      agy-opus|opus) MODEL=claude-opus-5-5 ;;
-      agy-sonnet|sonnet) MODEL=claude-sonnet-5-5 ;;
+      agy-opus|opus) MODEL="$(python3 -I "$SCRIPT_DIR/latest_model.py" --agy opus)" || exit 2 ;;
+      agy-sonnet|sonnet) MODEL="$(python3 -I "$SCRIPT_DIR/latest_model.py" --agy sonnet)" || exit 2 ;;
       orch|orchestrator|orch-neon) MODEL=gemini-pro-orchestrator-neon ;;
       orch-carbon) MODEL=gemini-pro-orchestrator ;;
       orch-argon) MODEL=gemini-pro-orchestrator-argon ;;
@@ -66,7 +68,7 @@ esac
 
 RUN="$ROOT/work/agents/$LANE-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$RUN"; RUN="$(realpath "$RUN")"; echo "$RUN"  # codex -o refuses a path through a symlinked folder
-echo "$VENDOR" > "$RUN/vendor.txt"; echo "$MODEL $EFFORT" > "$RUN/model.txt"
+echo "$VENDOR" > "$RUN/vendor.txt"; echo "$ASKED $EFFORT" > "$RUN/model.txt"; echo "$MODEL" > "$RUN/model-id.txt"
 [ -n "${LANE_ADD_DIRS:-}" ] && echo "$LANE_ADD_DIRS" > "$RUN/add-dirs.txt"  # autoresume.py reads it back
 
 RESUME=""

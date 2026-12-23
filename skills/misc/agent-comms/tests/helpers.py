@@ -30,6 +30,7 @@ def clean_env(home_dir, bin_dir, extra=None):
         env[k] = v
     env["HOME"] = str(home_dir)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["CLAUDE_MODELS_URL"] = "file:///nonexistent"  # latest_model.py must not reach the network
     env["PATH"] = f"{bin_dir}:{env.get('PATH', '/usr/bin:/bin')}"
     if extra:
         env.update(extra)

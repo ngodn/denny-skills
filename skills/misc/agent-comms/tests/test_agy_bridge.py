@@ -19,8 +19,6 @@ class TestAgyBridge(IsolatedTestCase):
         self.assertEqual(agy_bridge.normalize_agy_model("neon-medium"), "gemini-4-neon-medium")
         self.assertEqual(agy_bridge.normalize_agy_model("carbon"), "gemini-4-carbon-medium")
         self.assertEqual(agy_bridge.normalize_agy_model("hydrogen-low"), "gemini-4-hydrogen-low")
-        self.assertEqual(agy_bridge.normalize_agy_model("agy-opus"), "claude-opus-5-5-high")
-        self.assertEqual(agy_bridge.normalize_agy_model("agy-sonnet-low"), "claude-sonnet-5-5-low")
         self.assertEqual(agy_bridge.normalize_agy_model("orch"), "gemini-pro-orchestrator-neon")
         self.assertEqual(agy_bridge.normalize_agy_model("orch-carbon"), "gemini-pro-orchestrator")
         self.assertEqual(agy_bridge.normalize_agy_model("orch-argon"), "gemini-pro-orchestrator-argon")

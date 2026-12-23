@@ -22,6 +22,7 @@ import time
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
+import latest_model  # noqa: E402
 import list_peers  # noqa: E402
 import orca_env  # noqa: E402
 import remote  # noqa: E402
@@ -352,7 +353,7 @@ def deliver_message(box, harness, session_id, peer_addr, header, body, claude_re
                 f"Reply SENT or the error."
             )
             c_res = subprocess.run(
-                ["claude", "-p", "--model", "haiku", "--effort", "low", "--dangerously-skip-permissions"],
+                ["claude", "-p", "--model", latest_model.claude_model("haiku"), "--effort", "low", "--dangerously-skip-permissions"],
                 input=relay_prompt,
                 capture_output=True,
                 text=True,

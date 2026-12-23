@@ -11,13 +11,15 @@ Every launch runs without approval prompts, since a headless agent cannot answer
 
 | Agent | Headless run | No-prompt flag | Model | Effort | Continue a session |
 | --- | --- | --- | --- | --- | --- |
-| Claude Code | `claude -p` (prompt on stdin) | `--dangerously-skip-permissions` | `--model opus` (Opus 5.5), `fable` (Fable 5.2), `sonnet`, `haiku`, or a full id | `--effort low\|medium\|high` | `--resume <session-id>` |
+| Claude Code | `claude -p` (prompt on stdin) | `--dangerously-skip-permissions` | `--model "$(latest_model.py opus)"`, or `sonnet`, `haiku`, `fable` the same way (see "Claude versions") | `--effort low\|medium\|high` | `--resume <session-id>` |
 | Codex | `codex exec -` (prompt on stdin) | `--dangerously-bypass-approvals-and-sandbox` | `-m gpt-6.2-sol` (Codex's default), `gpt-6.2-astra`, `gpt-6-luna` | `-c model_reasoning_effort=low\|medium\|high` | `codex exec resume <thread-id> "<msg>"` |
-| Antigravity | `agy -p "<prompt>"` | `--dangerously-skip-permissions` | `--model gemini-4-neon-high` (default), `gemini-4-carbon-medium`, `gemini-4-hydrogen-medium`, `claude-opus-5-5-high`, `claude-sonnet-5-5-medium`, `gemini-pro-orchestrator-neon` | in the model id (or `--effort low\|medium\|high` with a base id) | `--conversation <id>` (or `-r`) |
+| Antigravity | `agy -p "<prompt>"` | `--dangerously-skip-permissions` | `--model gemini-4-neon-high` (default), `gemini-4-carbon-medium`, `gemini-4-hydrogen-medium`, `$(latest_model.py --agy opus)-high`, `$(latest_model.py --agy sonnet)-medium`, `gemini-pro-orchestrator-neon` | in the model id (or `--effort low\|medium\|high` with a base id) | `--conversation <id>` (or `-r`) |
 
-**Harness versus model:** the harness decides the tools, the address, the inbox and the quota bucket; the model decides how well it thinks. Claude Opus 5.5 (`claude-opus-5-5-*`) or Sonnet 5.5 (`claude-sonnet-5-5-*`) running inside `agy` is an `agy` agent with `agy`'s tools and an `agy` conversation id, not Claude Code's `SendMessage` or `Monitor`. It draws on Antigravity's `Claude and GPT models` quota (`3p-weekly`, `3p-5h`), never on the user's Claude Code limit. Address every agent by `harness:id` and treat the model as metadata.
+**Harness versus model:** the harness decides the tools, the address, the inbox and the quota bucket; the model decides how well it thinks. Claude Opus or Sonnet (`claude-*`) running inside `agy` is an `agy` agent with `agy`'s tools and an `agy` conversation id, not Claude Code's `SendMessage` or `Monitor`. It draws on Antigravity's `Claude and GPT models` quota (`3p-weekly`, `3p-5h`), never on the user's Claude Code limit. Address every agent by `harness:id` and treat the model as metadata.
 
 Give `claude -p` its prompt on stdin: `--add-dir` takes several folders and swallows a trailing prompt argument, and with stdin left open it waits 3 s for input. In `agy`, do not pass both a suffixed model id and a differing `--effort` flag (`agy` exits 1 on a conflict). Never go above `high` on any vendor (agy offers `xhigh` on Neon and Hydrogen, Claude Code offers `xhigh` and `max`, Codex `xhigh`, `max` and `ultra`; we don't use them). When a lane needs more than `high` gives, move it up one model instead ("When a model changes" has the numbers). Orchestrator takes no effort at all. `agy models` prints the current ids. Argon (standalone), Gemini 3.8 Flash and `gpt-oss-120b` are gone for Pro and Ultra accounts; `run_lane.sh` and `agy_bridge.py` refuse them with the replacement.
+
+**Claude versions: always the newest, never pinned** (owner, 2026-12-23). Write the family name (`opus`, `sonnet`, `haiku`, `fable`; `agy-opus`, `agy-sonnet` on agy) in commands, briefs and notes. `scripts/latest_model.py <family>` prints the newest id from Anthropic's models page, and with `--agy` the newest one agy offers, which can be a version behind. `run_lane.sh`, `agy_bridge.py` and `mail.py` call it themselves, and a resumed lane moves to the newest version too. Do not pass a bare `--model opus` to `claude`: the CLI's aliases lag a release (2.1.357 still ran 5.5 after 5.6 was out). Give a full id only when the user asks for that exact version.
 
 ## List peers and quotas (all harnesses)
 
@@ -44,14 +46,14 @@ All four draw on the same `gemini-weekly` and `gemini-5h` buckets. Facts from Go
 
 ### Picking a Claude model
 
-All four share the Claude account's five-hour and weekly limits, which drain roughly in step with price. Facts from Anthropic's model docs and system cards (Nov 2026) and Artificial Analysis (AA index, Dec 2026); every one has a 1M context window. Use effort `low`, `medium` or `high`, never above.
+All four share the Claude account's five-hour and weekly limits, which drain roughly in step with price. The names mean the newest version of each family; prices and context (1M each) match Anthropic's models page on 23 Dec 2026. The scores, speeds and quirks were measured on Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 (system cards, Nov 2026; Artificial Analysis index, Dec 2026) and have not been measured here on Opus 5.6 or Sonnet 5.6, so read them as a starting guess for those two. Use effort `low`, `medium` or `high`, never above.
 
-| Model (`claude --model`) | Price per MTok in/out | AA index at `medium` / `high` | Good at | Effort | Watch out |
+| Family (`run_lane.sh` name) | Price per MTok in/out | AA index at `medium` / `high` | Good at | Effort | Watch out |
 | --- | --- | --- | --- | --- | --- |
-| Fable 5.2 (`fable`) | $8 / $40 | 56 / 62 | Anthropic's most capable widely released model: the hardest reasoning and long-horizon agent work. About 110 tokens/s. | `high` (`xhigh` scores the same). | Twice Opus's price. Single turns can run many minutes. Stops early: its card has it leaving doable, requested work undone in 6 to 13 percent of sessions. Briefs written for older models are often too prescriptive and make it worse; give the goal and the constraints, not step lists. |
-| Opus 5.5 (`opus`) | $4 / $20 | 48 / 52 | The default: lead sessions, architecture, reviews, judgment calls, hard coding. About 110 tokens/s. | `high` for leads and hard work, `medium` for routine lanes. Its default is `medium`, so name the effort. | Thinking cannot be turned off; lower the effort instead. Follows an instruction hidden in text the user pastes about 2 percent of the time. |
-| Sonnet 5.5 (`sonnet`) | $2 / $10 | 31 / 41 | Fast (about 140 tokens/s) everyday coding and multi-step agent lanes where the work is well specified. | `medium` for agentic coding and tool use, `low` for chat-like work. | Half of Opus's price per token, but well below Opus at the same effort (Opus at `medium` outscores Sonnet at `high`). Adds tests, docs and small files nobody asked for; say in the brief what it may create. |
-| Haiku 5.5 (`haiku`) | $0.10 / $0.50, $0.50 / $2.50 once a prompt passes 100K tokens | 25 / 30 | Cheap, fast (over 200 tokens/s) reading, summaries, classification, relays. | `low` or `medium` (its default). | At `low` it may skip a search or a check and stop early. A long session crosses 100K and costs five times as much, so `lane_handoff.sh` restarts Haiku lanes fresh at 90K. A refusal simply ends the request. |
+| Fable (`fable`) | $8 / $40 | 56 / 62 | Anthropic's most capable widely released model: the hardest reasoning and long-horizon agent work. About 110 tokens/s. | `high` (`xhigh` scores the same). | Twice Opus's price. Single turns can run many minutes. Stops early: its card has it leaving doable, requested work undone in 6 to 13 percent of sessions. Briefs written for older models are often too prescriptive and make it worse; give the goal and the constraints, not step lists. |
+| Opus (`opus`) | $4 / $20 | 48 / 52 | The default: lead sessions, architecture, reviews, judgment calls, hard coding. About 110 tokens/s. | `high` for leads and hard work, `medium` for routine lanes. Its default is `medium`, so name the effort. | Thinking cannot be turned off; lower the effort instead. Follows an instruction hidden in text the user pastes about 2 percent of the time. |
+| Sonnet (`sonnet`) | $2 / $10 | 31 / 41 | Fast (about 140 tokens/s) everyday coding and multi-step agent lanes where the work is well specified. | `medium` for agentic coding and tool use, `low` for chat-like work. | Half of Opus's price per token, but well below Opus at the same effort (Opus at `medium` outscores Sonnet at `high`). Adds tests, docs and small files nobody asked for; say in the brief what it may create. |
+| Haiku (`haiku`) | $0.10 / $0.50, $0.50 / $2.50 once a prompt passes 100K tokens | 25 / 30 | Cheap, fast (over 200 tokens/s) reading, summaries, classification, relays. | `low` or `medium` (its default). | At `low` it may skip a search or a check and stop early. A long session crosses 100K and costs five times as much, so `lane_handoff.sh` restarts Haiku lanes fresh at 90K. A refusal simply ends the request. |
 
 ### Picking a Codex model
 
@@ -73,11 +75,11 @@ Both GPT-6.2 models are rated Critical for cyber. They refuse more dual-use secu
 | Hardest reasoning, long autonomous Claude lane | `claude` | `fable` | `high` | Most capable; costs twice Opus, so one lane at a time. |
 | Routine Claude lane, multi-step coding | `claude` | `opus` at `medium`, or `sonnet` for well-specified work | `medium` | Opus at `medium` outscores Sonnet at `high`; Sonnet is half the price per token. Compare cost per task on one real lane before putting a fleet on Sonnet. |
 | Cheap Claude reading or summary lane | `claude` | `haiku` | `low` | A fraction of a percent of Opus's cost. |
-| Lead coordination, architecture, hard judgment | `agy` | `gemini-4-neon` (`neon`) or `claude-opus-5-5` (`agy-opus`) | `high` | Strong rule-following and triage on Antigravity's own quota (zero Claude Code spend). |
+| Lead coordination, architecture, hard judgment | `agy` | `gemini-4-neon` (`neon`) or Claude Opus (`agy-opus`) | `high` | Strong rule-following and triage on Antigravity's own quota (zero Claude Code spend). |
 | Hardest long-horizon task that Neon did not finish | `agy` | `gemini-4-carbon` (`carbon`) | `high` | Largest Gemini; costs the most quota, so only when Neon is not enough. |
 | Defensive security: audit code for vulnerabilities, review a patch, triage logs | `agy` | `gemini-4-neon` (`neon`) | `high` | Ahead of Carbon and of Opus 5.5 on Google's own security benchmarks, at half Carbon's tokens. |
 | Offensive security on an authorized target (exploit, CTF, reverse engineering for an attack) | lead | none | none | Every vendor's safeguards now stop this work; see "Security work". |
-| Routine lane work, multi-step coding, reviews | `agy` or `codex` | `gemini-4-neon` at `medium`, `claude-sonnet-5-5` (`agy-sonnet`), or `gpt-6.2-sol` (`sol`) | `medium` or `high` | Fast, accurate work spread over separate quotas (`gemini-weekly`, `3p-weekly`, Codex weekly). |
+| Routine lane work, multi-step coding, reviews | `agy` or `codex` | `gemini-4-neon` at `medium`, Claude Sonnet (`agy-sonnet`), or `gpt-6.2-sol` (`sol`) | `medium` or `high` | Fast, accurate work spread over separate quotas (`gemini-weekly`, `3p-weekly`, Codex weekly). |
 | Large job with many routine steps | `agy` | Orchestrator (`orch`) | none | Neon plans, Hydrogen does the steps cheaply. |
 | Heavy autonomous code/build lane | `codex` | `gpt-6.2-sol` (`sol`); `gpt-6.2-astra` (`astra`) when Sol did not finish | `high` | Deep tool loops on the Codex budget; Astra is slower and costs four times the credits. |
 | Cheap Codex relay, summary or lookup | `codex` | `gpt-6-luna` (`luna`) | `low` | The smallest share of the Codex windows. |
@@ -96,7 +98,7 @@ So lanes take the defensive half (Neon first: it finds and explains the flaw and
 
 ### When a model changes
 
-A new model or a new version takes a lane only after its own check, not on a sibling's results or the vendor's. Google shipped Neon on Argon's carried-forward dangerous-capability results because its general score stayed under its own "four months of progress" line, and it never published how close it came. Our equivalent is routing a fleet to a model because the launch post says it beats the old one.
+Claude is the exception to this section: a new version of a Claude family is used as soon as it is out (owner, 2026-12-23), and our own check happens on its first real lanes. For every other vendor, and for moving a job to a different family, a new model or version takes a lane only after its own check, not on a sibling's results or the vendor's. Google shipped Neon on Argon's carried-forward dangerous-capability results because its general score stayed under its own "four months of progress" line, and it never published how close it came. Our equivalent is routing a fleet to a model because the launch post says it beats the old one.
 
 - **Every vendor carries results forward.** Anthropic's Sonnet 5.5 and Haiku 5.5 cards reuse Opus 5.5's autonomy determination, and Fable 5.2's alignment verdict leans on an earlier risk report. A sibling's result is a starting guess, not a check.
 - **Compare at equal effort.** The headline "Neon beats Carbon" came from Neon at `xhigh` against Carbon at `high`; at the same effort they tie. Most vendor headline numbers are measured at `max`, which we never run.
@@ -146,7 +148,7 @@ The user's machines reach each other over Tailscale, and `scripts/remote.py` run
 Only Claude has `SendMessage`, so Codex, agy or a script relays through a throwaway headless Claude:
 
 ```bash
-echo "Use the SendMessage tool to send this exact text to the session named <peer>: '<message>'. Reply SENT or the error." | claude -p --model haiku --effort low --dangerously-skip-permissions
+echo "Use the SendMessage tool to send this exact text to the session named <peer>: '<message>'. Reply SENT or the error." | claude -p --model "$(scripts/latest_model.py haiku)" --effort low --dangerously-skip-permissions
 ```
 
 It costs one small model call, so use it for things a peer must act on now. The relay is one-way: the throwaway session exits after sending, so a reply to its `from-name` bounces. Answer a lane through its own channel (an addendum in its brief, `codex queue` plus resume, or a file it watches), and tell lanes not to wait for a reply to a relayed message. For routine output a lane needs no relay: its lead's watcher already streams its messages.
