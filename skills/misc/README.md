@@ -7,6 +7,7 @@ Kept around but rarely reached for. Installed by the link scripts, but not promo
 - **[scaffold-exercises](./scaffold-exercises/SKILL.md)**: Create exercise directory structures with sections, problems, solutions, and explainers.
 - **[setup-pre-commit](./setup-pre-commit/SKILL.md)**: Set up Husky pre-commit hooks with lint-staged, Prettier, type checking, and tests.
 - **[linux-kernel-packaging](./linux-kernel-packaging/SKILL.md)**: Build and patch Linux kernels and out-of-tree modules on an Arch-family distro, and repackage a foreign binary app for Linux.
+- **[binary-analysis](./binary-analysis/SKILL.md)**: Read compiled programs with zword and Ghidra (through REA) together: which engine for which processor, checking one against the other, and proving the finding on the device.
 - **[ue-modding](./ue-modding/SKILL.md)**: Set up extraction, Blender and Unreal authoring/cooking, then package and verify asset or runtime mods using the game's actual toolchain.
 - **[self-hosting](./self-hosting/SKILL.md)**: Run your own edge and remote access on a Linux box: static hosting behind one nginx, a passphrase gate, a locally-trusted HTTPS dev proxy, and VPN coexistence.
 - **[video-mocap](./video-mocap/SKILL.md)**: Turn monocular video into game animation, a camera track and face curves on a local GPU, with the traps that cost reruns.

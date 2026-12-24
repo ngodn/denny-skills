@@ -95,6 +95,7 @@ Model-invoked. Start with the first; it names the others for each part of the wo
 
 Model-invoked knowledge bases for tools this team works in daily. Each one is a pile of facts that cost someone a day to learn once. Reach for them before writing integration code, not after it fails.
 
+- **`/binary-analysis`**: find out what a shipped program does with zword and Ghidra, which of the two to start with, and how to prove it on the device.
 - **`/ue-modding`**: set up a game's extraction and authoring tools, preserve patched CUE4Parse support, fit assets in Blender, cook/package with a compatible Unreal toolchain, or investigate UE4SS runtime behavior. For live gameplay checks while the user works elsewhere, use its window-targeted input and native screenshot guidance. Establish the available tools before assuming the editor or source is unavailable.
 
 - **`/device42`**: discovery, querying, and the official Device42 for JSM Assets app: which protocols pre-check reachability and which run to full timeout, port and privilege requirements, SNMP traps, DOQL quirks, and the connector's same-schema, single-schedule, and 250 MB limits.
