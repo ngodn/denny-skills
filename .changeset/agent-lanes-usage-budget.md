@@ -1,5 +1,0 @@
----
-"denny-skills": patch
----
-
-`agent-lanes`: add "Usage is the budget" (check the usage windows before fanning out, a long session is the cost, every lane keeps a handoff file so it can restart fresh, wake lanes rarely, guard half-done steps, the lead is the largest session) and move the lead's scheduled check to hourly. `agent-comms`: add `lane_usage.py` (the five-hour and seven-day usage windows and each lane's session size and wake cost), `lane_handoff.sh` (restart a lane as a fresh session from its handoff file; `wake` resumes or restarts, whichever is cheaper) and `lane_guard.sh` (run a cleanup command when a lane dies in the middle of a guarded step, and refuse to start one when the usage window is nearly full). `mailwake.sh` and `autoresume.py` now wake through `lane_handoff.sh`, `mailwake.sh` batches a burst of mails into one wake and no longer misses mail that arrived just before a lane stopped, `leadwatch.sh` gains `--usage`, and `run_lane.sh` tells every lane to keep its handoff file current.
