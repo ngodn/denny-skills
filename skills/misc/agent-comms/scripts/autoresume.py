@@ -15,7 +15,9 @@ session id, model, effort and extra folders.
     autoresume.py service status | remove
     autoresume.py selftest
 
-<root> is a lane root: runs live in <root>/work/agents/<lane>-<stamp>/, as run_lane.sh writes them.
+<root> is a lane root: runs live in <root>/work/agents/<lane>-<stamp>/, as run_lane.sh writes them. It may be
+a quoted pattern ('~/development/app-lanes/*'), looked up again on every sweep, for lanes that each get their
+own worktree. <root>=<mailbox> tells that mailbox about this root's resumes instead of --mail.
 
 An agy lane says why it stopped in one line on stderr (`AGY_ERROR: {...}`): a used-up quota ("Resets in
 2h23m54s") waits for that reset, and an error agy itself marks retryable (network, server) is resumed after
@@ -31,6 +33,7 @@ To keep a lane stopped after a limit hit, `touch <run folder>/no-autoresume`.
 """
 import argparse
 import datetime as dt
+import glob
 import json
 import os
 import re
@@ -124,6 +127,23 @@ def agy_stop(run, ended):
     return ("dropped", None) if error.get("retryable") is True else (None, None)
 
 
+def split_root(spec):
+    """'<root>=<mailbox>' -> (absolute root or pattern, mailbox or '')."""
+    root, _, box = str(spec).partition("=")
+    return os.path.abspath(os.path.expanduser(root)), box
+
+
+def lane_roots(specs):
+    """[(root folder, mailbox)] for the roots that exist now, patterns expanded, each folder once."""
+    found = {}
+    for spec in specs:
+        root, box = split_root(spec)
+        for path in sorted(glob.glob(root)) if glob.has_magic(root) else [root]:
+            if (Path(path) / "work" / "agents").is_dir():
+                found.setdefault(Path(path).resolve(), box)
+    return list(found.items())
+
+
 def newest_runs(root):
     """{lane: [run folders, oldest first]} under <root>/work/agents."""
     lanes = {}
@@ -200,7 +220,7 @@ def decide(runs, opts, at=None):
     return "resume", f"limit reset at {reset:%a %H:%M}", reset
 
 
-def resume(root, lane, runs, opts, reason=""):
+def resume(root, lane, runs, opts, reason="", box=""):
     run, sid = runs[-1], session_id(runs)
     if not sid:
         log(f"{lane}: no session id in any run folder, cannot resume")
@@ -219,16 +239,16 @@ def resume(root, lane, runs, opts, reason=""):
                      stderr=subprocess.DEVNULL, start_new_session=True)
     (run / "autoresumed.txt").write_text(f"{now().isoformat()} session {sid} on {model} {effort}\n")
     log(f"{lane}: resumed session {sid} on {model} {effort}")
-    if opts.mail:
-        subprocess.run([sys.executable, "-I", str(HERE / "mail.py"), "send", opts.mail,
+    box = box or opts.mail
+    if box:
+        subprocess.run([sys.executable, "-I", str(HERE / "mail.py"), "send", box,
                         f"autoresume: lane {lane} was cut off by {'a network or server error' if dropped else 'the usage limit'} and is running again "
                         f"(session {sid}, {model} {effort}).", "--from", "autoresume"],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def sweep(opts, act, said):
-    for root in opts.roots:
-        root = Path(root).resolve()
+    for root, box in lane_roots(opts.roots):
         for lane, runs in sorted(newest_runs(root).items()):
             if opts.only and lane not in opts.only:
                 continue
@@ -236,7 +256,7 @@ def sweep(opts, act, said):
             if not act:
                 print(f"{lane:28} {runs[-1].name[-15:]}  {action:6} {reason}")
             elif action == "resume":
-                resume(root, lane, runs, opts, reason)
+                resume(root, lane, runs, opts, reason, box)
             elif action == "wait" and said.get(runs[-1]) != reason:
                 said[runs[-1]] = reason
                 log(f"{lane}: {reason}")
@@ -265,7 +285,7 @@ def service(opts):
         return
     if not opts.roots:
         sys.exit("service install needs at least one lane root")
-    args = ["watch"] + [str(Path(r).resolve()) for r in opts.roots] + [
+    args = ["watch"] + ["=".join(filter(None, split_root(r))) for r in opts.roots] + [
         "--interval", str(opts.interval), "--max-age-hours", str(opts.max_age_hours),
         "--retry-minutes", str(opts.retry_minutes), "--margin", str(opts.margin)]
     for flag, value in (("--model", opts.model), ("--effort", opts.effort), ("--mail", opts.mail),
@@ -366,6 +386,12 @@ def selftest():
         got = {lane: decide(folders, opts, at)[0] for lane, folders in runs.items()}
         assert got == want, got
         assert session_id(runs["due"]) == "01234567-89ab-cdef-0123-456789abcdef"
+        # A pattern picks up worktrees as they come, skips folders without lanes, and keeps its mailbox.
+        for name in ("one", "two"):
+            (Path(tmp) / "trees" / name / "work" / "agents").mkdir(parents=True)
+        (Path(tmp) / "trees" / "plain").mkdir()
+        got = [(r.name, box) for r, box in lane_roots([f"{tmp}/trees/*=boss", f"{tmp}/trees/one", f"{tmp}/none"])]
+        assert got == [("one", "boss"), ("two", "boss")], got
     print("autoresume selftest: ok")
 
 
