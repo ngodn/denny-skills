@@ -1,6 +1,7 @@
 """Unit tests for lane_guard.sh and lane_handoff.sh using isolated fixture roots."""
 import json
 import os
+import subprocess
 import time
 import unittest
 
@@ -244,6 +245,49 @@ echo '{done}'
         self.assertEqual((res.returncode, calls), (3, 1))
         res, _, calls = self.run_flaky_agy("rkill", "UNAVAILABLE", code=143)
         self.assertEqual((res.returncode, calls), (143, 1))
+
+    def git(self, cwd, *args):
+        env = {"PATH": os.environ["PATH"], "HOME": str(self.home), "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        return subprocess.run(["git", *args], cwd=cwd, env=env, capture_output=True, text=True, check=True).stdout
+
+    def park_fixture(self):
+        self.install_stub("systemctl", '#!/bin/sh\necho "$*" >> "$HOME/systemctl.log"\n'
+                        'case "$*" in *list-units*) echo "lane-ui-170402.service loaded active running x";; esac\n')
+        main = self.tmp / "main"
+        main.mkdir()
+        self.git(main, "init", "-qb", "main")
+        self.git(main, "commit", "-q", "--allow-empty", "-m", "first")
+        tree = self.tmp / "ui"
+        self.git(main, "worktree", "add", "-qb", "lane/ui", str(tree))
+        for root in (main, tree):
+            run = root / "work" / "agents" / "ui-20261231-170402"
+            run.mkdir(parents=True)
+            for name, text in (("vendor.txt", "agy"), ("model.txt", "neon high"), ("brief.txt", "/b/ui.md"),
+                               ("id.txt", "1234"), ("exit.txt", "143")):
+                (run / name).write_text(text + "\n", encoding="utf-8")
+            (root / "half.txt").write_text("half\n", encoding="utf-8")
+        return main, tree
+
+    def test_park_stops_the_lane_and_commits_on_its_own_branch(self):
+        _, tree = self.park_fixture()
+        env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        r = self.run_script("lane_park.sh", str(tree), "ui", env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("stop lane-ui-170402.service", (self.home / "systemctl.log").read_text())
+        self.assertIn("committed the unfinished work on lane/ui", r.stdout)
+        self.assertIn("neon high", r.stdout)
+        self.assertIn("--resume 1234", r.stdout)
+        run = tree / "work" / "agents" / "ui-20261231-170402"
+        self.assertTrue((run / "no-autoresume").exists() and (run / "no-mailwake").exists())
+        self.assertEqual(self.git(tree, "show", "--name-only", "--format=", "HEAD").split(), ["half.txt"])
+
+    def test_park_never_commits_in_the_main_checkout(self):
+        main, _ = self.park_fixture()
+        r = self.run_script("lane_park.sh", str(main), "ui")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("left uncommitted", r.stdout)
+        self.assertEqual(self.git(main, "log", "--format=%s").split("\n")[0], "first")
 
     def test_resource_lock_who_and_cleanup_on_failure(self):
         lock_dir = self.tmp / "locks"

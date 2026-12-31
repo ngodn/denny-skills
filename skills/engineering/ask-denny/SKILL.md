@@ -87,7 +87,7 @@ Three disciplines for not fooling yourself, and one for not fooling yourself twi
 Model-invoked. Start with the first; it names the others for each part of the work.
 
 - **`/building-apps`**: the order of work for building, changing and shipping an app for a real owner: pinned versions, a decision record, direction before UI, screenshots looked at by eye, one full gate, a release that starts on a copy of the live data and rolls back by itself, checks after release, progress tables.
-- **`/app-ui-craft`**: what a professional app screen does on top of antislop: standard app terms, aligned money figures, one month at a time, calendar views, phone and desktop, and how to show the owner design options. Its `copy_check.py` and `screens.mjs` run the checks.
+- **`/app-ui-craft`**: what a professional app screen does on top of antislop: finished-app wording, aligned money figures, one month at a time, calendar views, phone and desktop, and how to show the owner design options. Its `copy_check.py` and `screens.mjs` run the checks.
 - **`/app-theming`**: themes as data with colours derived in code, so no theme, built in or made by an AI, can be unreadable. Its `theme_check.py` checks a palette.
 - **`/ai-in-apps`**: model features inside an app that stay accurate: measured model choice, a sandboxed runtime, figures from SQL, dates by provenance, deterministic checks on matches, guarded assistant edits.
 

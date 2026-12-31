@@ -69,6 +69,10 @@ Before any lane starts, show the user one table, then launch. It is done when ev
 
 When the work is building, changing, theming or releasing a web or mobile app, the lead calls the Skill tool with "building-apps" first and follows its order of work. Each lane's brief then names the skills for its slice (the table in `building-apps`) and tells the lane to call them before it writes code, plus the owner's decision record to read (`docs/DECISIONS.md`). The lead keeps the parts lanes grade kindly: looking at every screenshot at phone and desktop width, the release, and checking the release in the service's own log.
 
+**The contract comes first.** When one lane builds the engine and another the screens, the lead writes and commits the shared crate or module before launch: the data model, the messages both ways, and a trait or interface a fake can fulfil. Both lanes then start in the same minute and the screens are tested without the engine. A change to the contract is asked by mail, answered in the same turn, and made by one named lane; the other gets a `NOTICE`.
+
+**A wording pass is one lane for the whole product,** so one term means one thing everywhere. Its brief points at `WORDING.md` in `app-ui-craft`, asks for a commit per app and a `before | after | where` table, and the lead reads every row: read the first two or three apps while the lane is still running, and mail the corrections as rules for the rest.
+
 ## Launch and watch
 
 - Launch with the harness's background-run option so its exit notifies the lead; a detached `nohup` run
@@ -97,6 +101,18 @@ A usage limit stops every lane and the lead in the same minute, and by default n
 - **Machine work runs through the limit.** A solve, render or build that needs no model for hours goes into its own unit (`systemd-run --user --slice=background.slice --unit=<name> -p MemoryHigh=<n>G -p MemoryMax=<n>G ...`) with a log and a state file. The memory cap matters: one uncapped editor run at 16 GB plus swap got another lane's job killed. As a child of the lane it dies with the lane's session; as a unit it is still running when the lane is resumed, and the lane's first step back is to check on it.
 - **Chain the work in the brief.** The lead cannot hand out the next job while it is itself cut off, so a lane's brief names what follows each finished stage. A lane that exits 0 is finished and stays stopped until the lead returns.
 - **A deliberate stop stays stopped:** `touch <run folder>/no-autoresume` before or after stopping a lane the limit already cut off.
+
+## When the user puts the work in the backlog
+
+"Defer this, others first" takes effect in the same turn, also when lanes are halfway:
+
+1. **Park each lane of that work:** `lane_park.sh <root> <lane>` (in `agent-comms`) stops exactly that lane, keeps it from being restarted, commits its unfinished files on its own branch and prints how to resume. Lanes on other work keep running.
+2. **Take its entry points out of what ships.** A menu row, button or notice that opens the unfinished feature moves to the parked branch. Finished parts that nothing calls may stay on main.
+3. **Write down where it stands** in the product's own document: the user's words, what is on main, what is on which branch, what was never begun, agreements made by mail but not yet in code, and where the briefs are.
+4. **Correct what you promised:** a new table with the parked part as "Backlog" and a new time for the rest, which no longer waits for it.
+5. **Tell the remaining lanes** that they are now first, and leave the parked work alone until the user names it again.
+
+Done when nothing of it runs, nothing of it can reach the user's device, and a fresh session could resume it from the document alone.
 
 ## Usage is the budget
 

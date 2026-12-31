@@ -28,10 +28,11 @@ A lane that builds one slice gets the same list in its brief, cut to its slice, 
 2. **Keep a decision record.** One numbered table (`docs/DECISIONS.md`, ids D-01, D-02...) with the owner's choices in their words and every rule a later change must keep. A decision that lives only in chat is lost at the next context reset. Read it before every change.
 3. **Settle direction before building UI.** A Design Read and the three dials, from the owner's material or one decisive question (the `antislop` skill has the procedure). For a redesign, build two or three directions as real screens with real data and let the owner pick.
 4. **Build in slices that ship.** Server, screen, tests and docs of one feature together. Keep a mock transport so the web app runs and tests without the server.
-5. **Check with your own eyes.** Screenshot every changed screen at phone width (390) and desktop width (1440), light and dark (`node <app-ui-craft>/scripts/screens.mjs`, reached by calling the Skill tool with "app-ui-craft"), and once with the owner's real data on a copy. Look at each picture before calling it done: a passing check can still be a picture of the sign-in page. Pictures for the owner go in a visible folder they named, never a hidden one.
-6. **Run the whole gate once.** Formatter, linter with warnings as errors, unit tests, end-to-end tests on phone and desktop against the real server as well as mocks, accessibility scan per theme. A bug fix comes with a test that failed before it. Capture output to a file and read the runner's own exit code; never rerun a slow suite to read it differently.
-7. **Release with the script** in `templates/release-on-copy.sh` (adapt the paths and names): the new build first starts on a copy of the live data, the database is saved, and the earlier build comes back by itself when the new one does not answer.
-8. **Verify the release** with `scripts/verify_release.sh <public url> <built web dir> <live db> <release backup> <unit> [tables]`: health check, the served page names the built files, row counts equal to the backup, integrity check, no errors in the service's journal since its start. Then tell the owner what to do on their side (reload, where the new button is).
+5. **Put every string through the finished-app test** (`WORDING.md` in `app-ui-craft`) in the slice that adds it. A whole product with first-draft wording gets one pass over all its apps, before more features.
+6. **Check with your own eyes.** Screenshot every changed screen at phone width (390) and desktop width (1440), light and dark (`node <app-ui-craft>/scripts/screens.mjs`, reached by calling the Skill tool with "app-ui-craft"), and once with the owner's real data on a copy. Look at each picture before calling it done: a passing check can still be a picture of the sign-in page. Pictures for the owner go in a visible folder they named, never a hidden one.
+7. **Run the whole gate once.** Formatter, linter with warnings as errors, unit tests, end-to-end tests on phone and desktop against the real server as well as mocks, accessibility scan per theme. A bug fix comes with a test that failed before it. Capture output to a file and read the runner's own exit code; never rerun a slow suite to read it differently.
+8. **Release with the script** in `templates/release-on-copy.sh` (adapt the paths and names): the new build first starts on a copy of the live data, the database is saved, and the earlier build comes back by itself when the new one does not answer.
+9. **Verify the release** with `scripts/verify_release.sh <public url> <built web dir> <live db> <release backup> <unit> [tables]`: health check, the served page names the built files, row counts equal to the backup, integrity check, no errors in the service's journal since its start. Then tell the owner what to do on their side (reload, where the new button is).
 
 Done when every step above has its evidence in the report: versions with dates, decision ids touched, screenshot paths looked at, gate output, release line, verification numbers.
 
@@ -55,7 +56,7 @@ When the owner asks where things stand, answer with one table:
 | Part | Done | Live |
 |---|---|---|
 
-Parts named in the owner's words (not lane, tool, or branch names), a percentage each, and an honest Live column: built and tested is not live. One line after the table on what happens next. On the next ask, the same table updated.
+Parts named in the owner's words (not lane, tool, or branch names), a percentage each, and an honest Live column: built and tested is not live. One line after the table on what happens next. On the next ask, the same table updated. Work the owner deferred stays in the table as "Backlog", without a percentage or a time, and is not asked about again. An install time that waited for it is given anew.
 
 ## Speaking to the owner
 

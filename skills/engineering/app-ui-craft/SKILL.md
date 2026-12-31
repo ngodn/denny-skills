@@ -10,6 +10,7 @@ The antislop skills are the filter; this skill is what a working app screen must
 ## Copy
 
 - **Standard app terms.** Titles and labels are what any finished app would call the thing: Categories, Latest receipts, Upcoming payments, Recommendations, Bills, Income, Cancel, Apply, Reload. One to four words, sentence case.
+- **The finished-app test on every string.** "Go on" is Resume, "Waiting for the one before" is Queued, "The file is gone" is File not found. Read [`WORDING.md`](WORDING.md) before writing or reviewing any label, state, error, tool hint or confirmation: it has the before and after table, the error form, and how to run the pass over a whole product.
 - **Never a headline voice.** No story headings ("Where it went", "Ways to spend less", "Your month at a glance"), no greetings, encouragement, praise or scolding, no "Let's", no AI narration, no em dashes, no decorative emoji, no exclamation marks. `scripts/copy_check.py <src folder>` flags these in code and string files; run it before every release and on the AI's own prompt files.
 - **The same rule goes into every AI prompt** whose text reaches the screen (report headings, assistant replies, theme names), and the real model's output is checked against it.
 - **Everyday nouns, one per concept.** "Bills" over "Recurring", "1 expense" everywhere, never a synonym on another screen. Routes and tables may keep old names; screens do not.
@@ -32,6 +33,7 @@ The antislop skills are the filter; this skill is what a working app screen must
 - **Notices are one line** above the content ("3 to review"), shown only when something waits.
 - **Nothing a user could do is lost in a redesign.** Write down where each old function went before removing a screen.
 - **Moving a core action is announced.** When scan or upload moves behind a button, the owner is told where it went.
+- **Both orientations are designed.** Sideways, content goes left and controls right; upright, the same parts regroup to fill the width. Each screen uses the whole viewport it has: count how many more rows or tiles would fit before calling a layout done.
 - Navigation order may follow the owner's logic (Income before Expenses) while the app still opens on the screen used most.
 - Secondary tools (export, select) live in one small menu with left-aligned rows.
 

@@ -43,7 +43,7 @@ AG="$ROOT/work/agents"; DIR="$AG/guard"
 log() { mkdir -p "$DIR"; echo "$(date '+%F %T') $*" >> "$DIR/guard.log"; }
 
 lane_running() { # <lane>
-  systemctl --user list-units "lane-$1-*" --no-legend --plain 2>/dev/null | grep -q running && return 0
+  systemctl --user list-units "lane-$1-[0-9]*" --no-legend --plain 2>/dev/null | grep -q running && return 0
   local run pid; run=$(ls -d "$AG/$1"-[0-9]*-[0-9]* 2>/dev/null | sort | tail -1)
   pid=$(cat "$run/pid.txt" 2>/dev/null) || return 1
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null

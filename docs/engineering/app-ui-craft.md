@@ -8,11 +8,11 @@ Type `/app-ui-craft`, or the agent reaches for it automatically when building or
 
 ## Words, figures, structure
 
-Copy uses one everyday noun per concept on every screen, and states say what happened and what to do. Money sits in tabular figures in a right-aligned column, never coloured red or green for being money. A list shows one month at a time with one view switch and search across all months, and everyday screens stay free of charts unless the owner asks. A calendar colours each day from the current theme and prints the figure, so colour is never the only sign.
+Copy uses one everyday noun per concept on every screen, and states say what happened and what to do. Every string passes the finished-app test: "Go on" becomes Resume, "Waiting for the one before" becomes Queued. `WORDING.md` beside the skill has the before and after table and the way to run the pass over a whole product. Money sits in tabular figures in a right-aligned column, never coloured red or green for being money. A list shows one month at a time with one view switch and search across all months, and everyday screens stay free of charts unless the owner asks. A calendar colours each day from the current theme and prints the figure, so colour is never the only sign.
 
 ## The tools
 
-`scripts/copy_check.py <src>` flags em dashes, emoji, buzzwords, story headings, AI narration and exclamation marks in string literals and text files. `scripts/screens.mjs` photographs each path at each width in light and dark, flags sideways scroll and console errors, and builds a sheet per path; give it a `--setup` module that signs in and waits for the sign-in form to disappear.
+`scripts/copy_check.py <src>` flags em dashes, emoji, buzzwords, story headings, AI narration, exclamation marks and first-draft wording in string literals and text files, for web, Rust, Kotlin, Swift and Dart sources. `scripts/screens.mjs` photographs each path at each width in light and dark, flags sideways scroll and console errors, and builds a sheet per path; give it a `--setup` module that signs in and waits for the sign-in form to disappear.
 
 ## Common questions
 

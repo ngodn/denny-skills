@@ -8,7 +8,7 @@ Type `/building-apps`, or the agent reaches for it automatically when a task ask
 
 ## The loop
 
-Pin versions from what the project declares, or look up the current LTS and write it down with the date. Keep one numbered decision record (`docs/DECISIONS.md`) with the owner's choices in their own words, and read it before every change. Settle direction before building UI, and for a redesign build two or three real directions and let the owner pick. Build in slices that ship, look at every changed screen at phone and desktop width in light and dark, run the whole gate once, release with the script, and verify the release.
+Pin versions from what the project declares, or look up the current LTS and write it down with the date. Keep one numbered decision record (`docs/DECISIONS.md`) with the owner's choices in their own words, and read it before every change. Settle direction before building UI, and for a redesign build two or three real directions and let the owner pick. Build in slices that ship, put every string through the finished-app test, look at every changed screen at phone and desktop width in light and dark, run the whole gate once, release with the script, and verify the release.
 
 ## The release
 

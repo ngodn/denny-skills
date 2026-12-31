@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Flag UI text that reads as AI-written or as marketing inside an app: em dashes, emoji,
-buzzwords, story-style headings, exclamation marks, AI self-reference.
+buzzwords, story-style headings, exclamation marks, AI self-reference, and first-draft wording that a
+finished app would not print ("Go on", "The file is gone").
 
   copy_check.py <file or folder>...    exit 1 when anything is flagged
   copy_check.py selftest
 
-Reads .tsx .jsx .ts .js .vue .svelte .html .json .md .strings .xml .arb .po files. In code files
-only string literals and JSX text are checked, so identifiers and comments do not trip it.
+Reads .tsx .jsx .ts .js .vue .svelte .rs .kt .swift .dart .html .json .md .strings .xml .arb .po files.
+In code files only string literals and JSX text are checked, so identifiers and comments do not trip it.
+In .rs files everything from `#[cfg(test)]` on is skipped. WORDING.md has the terms to use instead.
 A line that ends with the comment `copy-ok` is skipped (a quoted user sample, a test fixture).
 Stdlib only.
 """
@@ -17,7 +19,7 @@ import os
 import re
 import sys
 
-CODE = {".tsx", ".jsx", ".ts", ".js", ".vue", ".svelte"}
+CODE = {".tsx", ".jsx", ".ts", ".js", ".vue", ".svelte", ".rs", ".kt", ".swift", ".dart"}
 TEXT = {".html", ".json", ".md", ".strings", ".xml", ".arb", ".po"}
 SKIP_DIRS = {"node_modules", ".git", "dist", "build", "target", ".next", "coverage", ".scratchpad"}
 
@@ -34,6 +36,11 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
     ("AI narration", re.compile(
         r"\b(as an ai|i('| a)m (analy[sz]ing|thinking)|i (have|'ve) (analy[sz]ed|noticed)|"
         r"let me (help|take a look)|great question|happy to help)\b", re.I)),
+    ("first draft", re.compile(
+        r"(^\s*(go on|keep going|start over|save here|try again|broken file|nothing found|read only here)\s*$|"
+        r"^\s*(not (saved|sent|kept|read)\b|looking (in|for)\b|getting (the )?\w+\s*$)|"
+        r"\b(is|are) gone\b|\bdoes not answer\b|\bfor good\b|\bthe one before\b|\bdid not (open|start|load|save)\b|"
+        r"\bmakes no sense\b)", re.I)),
     ("exclamation", re.compile(r"[A-Za-z]!(\s|$|['\"`])")),
 ]
 
@@ -60,6 +67,9 @@ def scan_file(path: str) -> list[str]:
     try:
         with open(path, encoding="utf-8") as f:
             lines = f.readlines()
+        if ext == ".rs":
+            end = next((i for i, l in enumerate(lines) if l.startswith("#[cfg(test)]")), len(lines))
+            lines = lines[:end]
     except (UnicodeDecodeError, OSError):
         return []
     for n, line in enumerate(lines, 1):
@@ -92,6 +102,9 @@ def selftest() -> int:
         ("x.tsx", "<p>Saved!</p>"),
         ("x.json", '{"t": "Fast \u2014 and simple"}'),
         ("x.tsx", "<p>Done \u2728</p>"),
+        ("x.rs", 'text("The folder is gone");'),
+        ("x.rs", 'button(r, "Go on");'),
+        ("x.kt", 'toast("Not saved: disk full")'),
         ("x.ts", "reply: 'Great question, let me help'"),
     ]
     clean = [
@@ -100,6 +113,8 @@ def selftest() -> int:
         ("x.tsx", "<button>Reload</button>"),
         ("x.ts", "if (a !== b) return;"),
         ("x.tsx", "<p>3 to review</p>"),
+        ("x.rs", 'text("Could not connect. Check Wi-Fi and try again");'),
+        ("x.rs", '#[cfg(test)]\nlet s = "The folder is gone";'),
     ]
     import tempfile
 

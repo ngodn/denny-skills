@@ -69,6 +69,8 @@ esac
 
 RUN="$ROOT/work/agents/$LANE-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$RUN"; RUN="$(realpath "$RUN")"; echo "$RUN"  # codex -o refuses a path through a symlinked folder
+# The lane's mailbox exists from the start, so the first mail to it is not taken for a misspelled name.
+mkdir -p "${AGENT_MAILBOX_DIR:-$HOME/.agent-mailbox}/$(printf '%s' "$LANE" | tr -c 'A-Za-z0-9._-' '_')"
 echo "$VENDOR" > "$RUN/vendor.txt"; echo "$ASKED $EFFORT" > "$RUN/model.txt"; echo "$MODEL" > "$RUN/model-id.txt"
 [ -n "${LANE_ADD_DIRS:-}" ] && echo "$LANE_ADD_DIRS" > "$RUN/add-dirs.txt"  # autoresume.py reads it back
 
