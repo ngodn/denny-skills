@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Restart a Claude lane as a fresh session from its handoff file, so a long-running lane stops paying for its
+# Restart a lane as a fresh session from its handoff file, so a long-running lane stops paying for its
 # whole history on every request.
 #
 # usage: lane_handoff.sh path <root> <lane>               print the handoff file's path
@@ -19,7 +19,7 @@
 # drops to LANE_FRESH_ABOVE_COLD (default 120000) for that wake. A Haiku lane uses LANE_FRESH_ABOVE_HAIKU
 # (default 90000) when that is lower: Haiku 5.5 bills a request over 100K prompt tokens at five times its rate.
 #
-# Model, effort and extra folders come from the lane's newest run folder; LANE_MODEL and LANE_EFFORT override.
+# Vendor, model, effort and extra folders come from the lane's newest run folder; LANE_MODEL and LANE_EFFORT override.
 # Each command prints what it did and the run it started. It returns at once: the lane runs as its own unit.
 set -u
 usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; }
@@ -67,14 +67,15 @@ brief() { # the brief the lane was first started on (a restart brief is never it
   done
 }
 launch() { # <brief or --resume> [args...]: start the lane detached, as its own unit when systemd can
-  local model effort
+  local vendor model effort
+  vendor="$(from_runs vendor.txt || echo claude)"
   read -r model effort <<< "$(from_runs model.txt || echo 'opus medium')"
   model="${LANE_MODEL:-$model}"; effort="${LANE_EFFORT:-${effort:-medium}}"
   mkdir -p "$AG/handoff"
   ( cd "$ROOT" && LANE_ADD_DIRS="$(from_runs add-dirs.txt || true)" setsid \
-      "$HERE/run_lane_unit.sh" claude "$model" "$effort" "$ROOT" "$LANE" "$@" \
+      "$HERE/run_lane_unit.sh" "$vendor" "$model" "$effort" "$ROOT" "$LANE" "$@" \
       >> "$AG/handoff/$LANE.launch.log" 2>&1 < /dev/null & )
-  echo "$LANE: $model $effort"
+  echo "$LANE: $vendor $model $effort"
 }
 
 case "$CMD" in

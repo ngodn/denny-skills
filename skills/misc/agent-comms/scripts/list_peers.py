@@ -11,6 +11,7 @@ state and terminal handle, and agents only Orca knows are appended. --no-orca sk
 """
 import glob
 import json
+import mmap
 import os
 import re
 import sqlite3
@@ -109,30 +110,58 @@ def claude_transcript_path(cwd, session_id):
     return next((p for p in paths if os.path.exists(p)), paths[0])
 
 
+def map_file(path):
+    """The file as a read-only memory map (empty bytes for an empty file)."""
+    with open(path, "rb") as f:
+        if os.fstat(f.fileno()).st_size == 0:
+            return b""
+        return mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+
+
+def last_record(data, needle, accept, floor=0):
+    """(offset, record) of the newest JSON line that holds `needle` and passes `accept`, else (-1, None).
+
+    Transcripts and rollouts reach hundreds of MB and the wanted record is usually near the end, so this
+    searches backwards and parses only lines that can match. Reading every line took seconds per call.
+    """
+    end = len(data)
+    while end > floor:
+        at = data.rfind(needle, floor, end)
+        if at < 0:
+            break
+        start = data.rfind(b"\n", 0, at) + 1
+        stop = data.find(b"\n", at)
+        try:
+            r = json.loads(data[start:stop if stop >= 0 else len(data)])
+        except ValueError:
+            r = None
+        if isinstance(r, dict) and accept(r):
+            return start, r
+        end = start
+    return -1, None
+
+
 def claude_meta_from_transcript(tr_path):
+    """(title, model): the last custom title, else the last AI title; the last model that answered."""
     if not tr_path or not os.path.exists(tr_path):
         return None, None
-    title = custom = model = None
     try:
-        with open(tr_path, "rb") as f:
-            data = f.read()
-        for line in data.splitlines():
-            if b'"custom-title"' in line or b'"ai-title"' in line or b'"model"' in line:
-                try:
-                    r = json.loads(line)
-                except Exception:
-                    continue
-                t = r.get("type")
-                if t == "custom-title":
-                    custom = r.get("customTitle") or custom
-                elif t == "ai-title" and not custom:
-                    title = r.get("aiTitle") or title
-                msg = r.get("message")
-                if isinstance(msg, dict) and msg.get("model"):
-                    model = msg.get("model")
+        data = map_file(tr_path)
+
+        def model_of(r):
+            msg = r.get("message")
+            m = msg.get("model") if isinstance(msg, dict) else None
+            return m if m != "<synthetic>" else None  # an error line the CLI wrote itself
+
+        _, r = last_record(data, b'"model"', model_of)
+        model = model_of(r) if r else None
+        for kind, key in (("custom-title", "customTitle"), ("ai-title", "aiTitle")):
+            _, r = last_record(data, f'"{kind}"'.encode(), lambda r: r.get("type") == kind and r.get(key))
+            if r:
+                return r[key], model
+        return None, model
     except Exception:
-        pass
-    return custom or title, model
+        return None, None
 
 
 def list_claude_sessions(recent=0):
@@ -223,43 +252,53 @@ def codex_thread_titles():
     return titles
 
 
+def codex_first_user(p):
+    """The first line-joined text a person typed, skipping the context blocks Codex adds."""
+    if p.get("type") != "message" or p.get("role") != "user":
+        return None
+    for c in p.get("content") or []:
+        txt = c.get("text", "").strip()
+        if txt and not txt.startswith(("# AGENTS.md", "<environment_context>", "<permissions", "<INSTRUCTIONS>")):
+            return " ".join(txt.splitlines())[:80]
+    return None
+
+
 def parse_codex_rollout(path, titles):
     sid = model = effort = cwd = first_user = None
     in_turn = False
     try:
+        # The id and the first prompt sit at the top.
         with open(path, "rb") as f:
             for raw in f:
                 try:
                     r = json.loads(raw)
                 except Exception:
                     continue
-                t = r.get("type")
                 p = r.get("payload") or {}
-                if t == "session_meta":
+                if r.get("type") == "session_meta":
                     sid = p.get("id") or p.get("session_id") or sid
                     cwd = p.get("cwd") or cwd
-                elif t == "turn_context":
-                    model = p.get("model") or model
-                    effort = p.get("effort") or effort
-                    cwd = p.get("cwd") or cwd
-                elif t == "event_msg":
-                    pt = p.get("type")
-                    if pt == "task_started":
-                        in_turn = True
-                    elif pt in ("task_complete", "turn_aborted", "error"):
-                        in_turn = False
-                elif t == "response_item" and p.get("type") == "message" and p.get("role") == "user":
-                    for c in p.get("content") or []:
-                        txt = c.get("text", "").strip()
-                        if (
-                            txt
-                            and not txt.startswith("# AGENTS.md")
-                            and not txt.startswith("<environment_context>")
-                            and not txt.startswith("<permissions")
-                            and not txt.startswith("<INSTRUCTIONS>")
-                            and not first_user
-                        ):
-                            first_user = " ".join(txt.splitlines())[:80]
+                elif r.get("type") == "response_item" and not first_user:
+                    first_user = codex_first_user(p)
+                if sid and (first_user or titles.get(sid)):
+                    break
+        # The current model, folder and turn state sit at the bottom.
+        data = map_file(path)
+
+        def context(key):
+            _, r = last_record(data, b'"turn_context"',
+                               lambda r: r.get("type") == "turn_context" and (r.get("payload") or {}).get(key))
+            return r["payload"][key] if r else None
+
+        model = context("model")
+        if model:
+            effort, cwd = context("effort"), context("cwd") or cwd
+        newest = 0
+        for kind in ("task_started", "task_complete", "turn_aborted", "error"):
+            at, _ = last_record(data, f'"{kind}"'.encode(), lambda r: r.get("type") == "event_msg"
+                                and (r.get("payload") or {}).get("type") == kind, floor=newest)
+            if at >= newest and at >= 0:
+                newest, in_turn = at, kind == "task_started"
     except Exception:
         pass
     if not sid:
@@ -411,12 +450,70 @@ def parse_workspace_uris(raw_uris):
     return ""
 
 
-def agy_label_to_id(name, paren):
-    """("Gemini 4 Neon", "High") -> gemini-4-neon-high; ("Orchestrator", "Neon") -> its id."""
-    if name == "Orchestrator":
+AGY_LABEL = r"(?:Gemini (?:4 )?[A-Z][a-z]+|Claude (?:Opus|Sonnet) [0-9.]+|Orchestrator) \([A-Za-z]+\)"
+
+
+def agy_label_to_id(label):
+    """A model label as agy shows it -> its id: "Gemini Neon (High)" (agy 1.6.7) and the older
+    "Gemini 4 Neon (High)" -> gemini-4-neon-high, "Gemini Helium (Low)" -> gemini-helium-low."""
+    m = re.fullmatch(r"(.+?) \(([A-Za-z]+)\)", label.strip())
+    if not m:
+        return label
+    name, paren = m.group(1).lower(), m.group(2).lower()
+    if name == "orchestrator":
         return {"neon": "gemini-pro-orchestrator-neon", "argon": "gemini-pro-orchestrator-argon"}.get(
-            paren.lower(), "gemini-pro-orchestrator")
-    return f"{name.lower().replace(' ', '-').replace('.', '-')}-{paren.lower()}"
+            paren, "gemini-pro-orchestrator")
+    name = re.sub(r"^gemini (?=(?:neon|carbon|hydrogen|argon)$)", "gemini 4 ", name)
+    return f"{name.replace(' ', '-').replace('.', '-')}-{paren}"
+
+
+def proto_field(blob, *path):
+    """The bytes at a protobuf field path such as (3, 28), or None. Reads only the wire format."""
+    def varint(i):
+        value = shift = 0
+        while True:
+            byte = blob[i]
+            value |= (byte & 0x7F) << shift
+            i, shift = i + 1, shift + 7
+            if not byte & 0x80:
+                return value, i
+
+    i = 0
+    try:
+        while i < len(blob):
+            key, i = varint(i)
+            kind = key & 7
+            if kind == 0:
+                _, i = varint(i)
+            elif kind in (1, 5):
+                i += 8 if kind == 1 else 4
+            elif kind == 2:
+                size, i = varint(i)
+                if key >> 3 == path[0]:
+                    part = blob[i:i + size]
+                    return part if len(path) == 1 else proto_field(part, *path[1:])
+                i += size
+            else:
+                return None
+    except IndexError:
+        pass
+    return None
+
+
+def agy_model_from_metadata(blob):
+    """The selected model of a conversation, from its newest gen_metadata blob.
+
+    Field 3.28 is the id with its effort. The blob also holds the whole model catalog and helper
+    models, so searching it for anything that looks like a model finds the wrong one; that is only
+    the fallback for the blobs older versions wrote."""
+    chosen = proto_field(blob, 3, 28)
+    if chosen and re.fullmatch(rb"[a-z0-9.-]+", chosen):
+        return chosen.decode()
+    m = re.search(AGY_LABEL.encode(), proto_field(blob, 1, 21) or blob)
+    if m:
+        return agy_label_to_id(m.group(0).decode())
+    m = re.search(rb"(gemini-[a-z0-9.-]+|claude-[a-z0-9.-]+|gpt-oss-[a-z0-9.-]+)", blob)
+    return m.group(1).decode() if m else None
 
 
 def agy_model_for_conv(app_dir, cid, pid=None):
@@ -444,7 +541,7 @@ def agy_model_for_conv(app_dir, cid, pid=None):
                     tail = f.read().decode("utf-8", "replace")
                 m = re.findall(r'Propagating selected model override to backend: label="([^"]+)"', tail)
                 if m:
-                    return m[-1]
+                    return agy_label_to_id(m[-1])
         except Exception:
             pass
     # 2. Check conversations/<cid>.db gen_metadata
@@ -455,14 +552,9 @@ def agy_model_for_conv(app_dir, cid, pid=None):
             row = conn.execute("SELECT data FROM gen_metadata ORDER BY idx DESC LIMIT 1").fetchone()
             conn.close()
             if row and isinstance(row[0], bytes):
-                # The selected model's label ("Gemini 4 Neon (High)") is reliable; bare ids in
-                # the blob also include helper models (title summarizer, tool catalogs).
-                m = re.search(rb"(Gemini 4 [A-Za-z]+|Claude (?:Opus|Sonnet) [0-9.]+|Orchestrator) \(([A-Za-z]+)\)", row[0])
-                if m:
-                    return agy_label_to_id(m.group(1).decode(), m.group(2).decode())
-                m = re.search(rb"(gemini-[a-z0-9.-]+|claude-[a-z0-9.-]+|gpt-oss-[a-z0-9.-]+)", row[0])
-                if m:
-                    return m.group(1).decode("utf-8", "replace")
+                model = agy_model_from_metadata(row[0])
+                if model:
+                    return model
         except Exception:
             pass
     return "unknown"

@@ -194,6 +194,33 @@ class TestListPeers(IsolatedTestCase):
         self.assertEqual(agy_peers[cid1]["title"], "Agy Neon Chat")
         self.assertEqual(agy_peers[cid2]["model"], "gemini-pro-orchestrator-neon")
 
+    def test_agy_model_comes_from_the_selected_field_not_the_catalog(self):
+        def field(number, data):
+            tag = number << 3 | 2
+            head = bytes([tag]) if tag < 128 else bytes([tag & 127 | 128, tag >> 7])
+            return head + bytes([len(data)]) + data
+
+        catalog = field(1, field(2, b"Gemini Carbon (High)") + field(3, b"gemini-3.5-flash-lite"))
+        blob = catalog + field(3, field(28, b"gemini-helium-low"))
+        self.assertEqual(list_peers.agy_model_from_metadata(blob), "gemini-helium-low")
+        labelled = field(1, field(2, b"Gemini Carbon (High)") + field(21, b"Gemini Neon (High)"))
+        self.assertEqual(list_peers.agy_model_from_metadata(labelled), "gemini-4-neon-high")
+        self.assertIsNone(list_peers.agy_model_from_metadata(b"\xff\xff"))
+
+    def test_last_record_reads_backwards_and_skips_lines_that_only_mention_the_key(self):
+        path = self.tmp / "t.jsonl"
+        path.write_text("\n".join(json.dumps(r) for r in (
+            {"type": "custom-title", "customTitle": "Old"},
+            {"type": "custom-title", "customTitle": "New"},
+            {"type": "ai-title", "aiTitle": "Ignored"},
+            {"type": "assistant", "message": {"model": "claude-opus-5-6"}},
+            {"type": "user", "toolUseResult": {"model": "not-this", "kind": "custom-title"}},
+            {"type": "assistant", "message": {"model": "<synthetic>"}},
+        )) + '\n{"type":"custom-title","customT', encoding="utf-8")
+        self.assertEqual(list_peers.claude_meta_from_transcript(str(path)), ("New", "claude-opus-5-6"))
+        path.write_text("", encoding="utf-8")
+        self.assertEqual(list_peers.claude_meta_from_transcript(str(path)), (None, None))
+
     def test_quota_reads_fixtures_and_stubbed_agy(self):
         # Claude quota fixture
         (self.home / ".claude.json").write_text(

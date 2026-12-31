@@ -178,6 +178,35 @@ class TestLaneGuardAndHandoff(IsolatedTestCase):
         self.assertEqual(wake_haiku.returncode, 0, wake_haiku.stderr)
         self.assertIn("fresh restart", wake_haiku.stdout)
 
+    def test_wake_keeps_an_agy_lane_on_agy(self):
+        root = self.tmp / "proj-agy"
+        launch_log = self.tmp / "launched.log"
+        self.install_stub("systemd-run", f'printf "%s\\n" "$@" > "{launch_log}"\nexit 0\n')
+        run = root / "work" / "agents" / "worker-20261201-000000"
+        run.mkdir(parents=True)
+        for name, text in (("vendor.txt", "agy"), ("model.txt", "neon high"), ("id.txt", "conv-1"),
+                           ("prompt.md", "go"), ("events.jsonl", "")):
+            (run / name).write_text(text + "\n", encoding="utf-8")
+        res = self.run_script("lane_handoff.sh", "wake", str(root), "worker", "carry on")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        time.sleep(0.2)
+        args = launch_log.read_text(encoding="utf-8").splitlines()
+        self.assertIn("agy", args)
+        self.assertNotIn("claude", args)
+
+    def test_a_stopped_agy_lane_still_records_its_conversation_id(self):
+        root = self.tmp / "proj-stop"
+        root.mkdir()
+        brief = root / "brief.md"
+        brief.write_text("x\n", encoding="utf-8")
+        cid = "aaaa1111-2222-3333-4444-555555555555"
+        self.install_stub("agy", f"echo '{{\"event\":\"init\",\"conversation_id\":\"{cid}\"}}'; exit 143\n")
+        res = self.run_script("run_lane.sh", "agy", "helium", "low", str(root), "w", str(brief))
+        self.assertEqual(res.returncode, 143)
+        run = self.tmp / res.stdout.splitlines()[0]
+        self.assertEqual((run / "id.txt").read_text(encoding="utf-8").strip(), cid)
+        self.assertEqual((run / "model-id.txt").read_text(encoding="utf-8").strip(), "gemini-helium-low")
+
     def test_resource_lock_who_and_cleanup_on_failure(self):
         lock_dir = self.tmp / "locks"
         env = {"AGENT_LOCK_DIR": str(lock_dir)}

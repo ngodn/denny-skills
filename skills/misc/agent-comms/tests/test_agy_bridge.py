@@ -21,9 +21,16 @@ class TestAgyBridge(IsolatedTestCase):
         self.assertEqual(agy_bridge.normalize_agy_model("hydrogen-low"), "gemini-4-hydrogen-low")
         self.assertEqual(agy_bridge.normalize_agy_model("orch"), "gemini-pro-orchestrator-neon")
         self.assertEqual(agy_bridge.normalize_agy_model("orch-carbon"), "gemini-pro-orchestrator")
-        self.assertEqual(agy_bridge.normalize_agy_model("orch-argon"), "gemini-pro-orchestrator-argon")
+        self.assertEqual(agy_bridge.normalize_agy_model("helium"), "gemini-helium-medium")
+        self.assertEqual(agy_bridge.normalize_agy_model("helium-low"), "gemini-helium-low")
         self.assertEqual(agy_bridge.normalize_agy_model("Orchestrator (Neon)"), "gemini-pro-orchestrator-neon")
+        self.assertEqual(agy_bridge.normalize_agy_model("Orchestrator (Carbon)"), "gemini-pro-orchestrator")
+        # agy 1.6.7 dropped the "4" from its labels; both forms are still on disk.
         self.assertEqual(agy_bridge.normalize_agy_model("Gemini 4 Carbon (High)"), "gemini-4-carbon-high")
+        self.assertEqual(agy_bridge.normalize_agy_model("Gemini Carbon (High)"), "gemini-4-carbon-high")
+        self.assertEqual(agy_bridge.normalize_agy_model("Gemini Helium (Low)"), "gemini-helium-low")
+        self.assertEqual(agy_bridge.normalize_agy_model("gemini-helium"), "gemini-helium-medium")
+        self.assertEqual(agy_bridge.normalize_agy_model("Gemini Neon (XHigh)", strict=False), "gemini-4-neon-high")
 
         # with_effort
         self.assertEqual(agy_bridge.with_effort("gemini-4-neon-high", "low"), "gemini-4-neon-low")
@@ -37,9 +44,11 @@ class TestAgyBridge(IsolatedTestCase):
 
     def test_retired_models_refused_in_strict_mode_and_fallback_when_non_strict(self):
         retired_cases = [
-            ("argon", "orch-argon"),
-            ("argon-high", "orch-argon"),
-            ("gemini-4-argon-medium", "orch-argon"),
+            ("argon", "carbon"),
+            ("argon-high", "carbon"),
+            ("gemini-4-argon-medium", "carbon"),
+            ("orch-argon", "orch-carbon"),
+            ("gemini-pro-orchestrator-argon", "orch-carbon"),
             ("flash", "hydrogen-low"),
             ("gemini-3.8-flash-high", "hydrogen-low"),
             ("gpt-oss", "hydrogen-low"),

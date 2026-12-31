@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Resume headless Claude Code lanes that a usage limit cut off, with nobody at the keyboard.
+"""Resume headless Claude Code and Antigravity (agy) lanes that a usage limit or a dropped connection
+cut off, with nobody at the keyboard.
 
 A lane started by run_lane.sh ends with a non-zero exit and "You've hit your 5-hour limit · resets
 6:40am (Asia/Kuala_Lumpur)" as its last message when the account runs out of quota. Until someone
@@ -16,8 +17,12 @@ session id, model, effort and extra folders.
 
 <root> is a lane root: runs live in <root>/work/agents/<lane>-<stamp>/, as run_lane.sh writes them.
 
-A lane is resumed when its NEWEST run: is a Claude run, has exit.txt with a non-zero code, ends on a
-usage-limit message, ended less than --max-age-hours ago, has no `no-autoresume` file in it, and the
+An agy lane says why it stopped in one line on stderr (`AGY_ERROR: {...}`): a used-up quota ("Resets in
+2h23m54s") waits for that reset, and an error agy itself marks retryable (network, server) is resumed after
+two minutes, at most three times in a row.
+
+A lane is resumed when its NEWEST run: is a Claude or agy run, has exit.txt with a non-zero code, ends on
+one of those causes, ended less than --max-age-hours ago, has no `no-autoresume` file in it, and the
 reset time has passed. A run that ended with exit 0 is finished work and is never touched: the lead
 decides what comes next. A limit message with no readable reset time is retried every
 --retry-minutes (a still-limited CLI exits at once and costs nothing).
@@ -26,6 +31,7 @@ To keep a lane stopped after a limit hit, `touch <run folder>/no-autoresume`.
 """
 import argparse
 import datetime as dt
+import json
 import os
 import re
 import subprocess
@@ -48,9 +54,16 @@ RESET = re.compile(
     r"(?:(?P<mon>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?P<day>\d{1,2}),?\s+(?:at\s+)?)?"
     r"(?P<h>\d{1,2})(?::(?P<m>\d{2}))?\s*(?P<ap>[ap]m)"
     r"(?:\s*\((?P<tz>[A-Za-z_]+/[A-Za-z0-9_/+-]+)\))?", re.I)
+AGY_ERROR = re.compile(r"AGY_ERROR:\s*(\{.*\})")
+AGY_RESET = re.compile(r"resets\s+in\s+((?:\d+[dhms]\s*)+)", re.I)
+AGY_RETRIES = 3  # dropped-connection resumes in a row before a lane is left for the lead
 MONTHS = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
 MESSAGE = ("The usage limit cut you off; it has reset. Continue from where you stopped: read your report file and "
            "your brief, check what is on disk first, then carry on. Keep your report current as you go.")
+
+
+DROPPED = ("A network or server error cut you off. Continue from where you stopped: check what is on disk first, "
+           "then carry on. Keep your report current as you go.")
 
 
 def log(text):
@@ -94,6 +107,23 @@ def parse_limit(text, ended):
     return True, reset.astimezone()
 
 
+def agy_stop(run, ended):
+    """('limit', reset time or None), ('dropped', None) or (None, None) from the lane's AGY_ERROR line."""
+    found = AGY_ERROR.findall(tail(run / "stderr.log"))
+    try:
+        error = json.loads(found[-1]) if found else {}
+    except ValueError:
+        error = {}
+    if error.get("status") == "RESOURCE_EXHAUSTED" or error.get("error_code") == 429:
+        m = AGY_RESET.search(str(error.get("short_error", "")))
+        if not m:
+            return "limit", None
+        unit = {"d": 86400, "h": 3600, "m": 60, "s": 1}
+        return "limit", ended + dt.timedelta(
+            seconds=sum(int(n) * unit[u.lower()] for n, u in re.findall(r"(\d+)([dhms])", m.group(1), re.I)))
+    return ("dropped", None) if error.get("retryable") is True else (None, None)
+
+
 def newest_runs(root):
     """{lane: [run folders, oldest first]} under <root>/work/agents."""
     lanes = {}
@@ -117,7 +147,7 @@ def session_id(runs):
         sid = read(run / "id.txt").splitlines()[-1:] or [""]
         if sid[0]:
             return sid[0]
-        m = re.search(r'"session_id"\s*:\s*"([0-9a-f-]{36})"', tail(run / "events.jsonl", 200000))
+        m = re.search(r'"(?:session_id|conversation_id)"\s*:\s*"([0-9a-f-]{36})"', tail(run / "events.jsonl", 200000))
         if m:
             return m.group(1)
     return ""
@@ -127,16 +157,21 @@ def decide(runs, opts, at=None):
     """('skip' | 'wait' | 'resume', reason, reset time) for a lane, from its newest run."""
     at = at or now()
     run = runs[-1]
-    if (read(run / "vendor.txt") or "claude") != "claude":
-        return "skip", "not a Claude lane", None
+    vendor = read(run / "vendor.txt") or "claude"
+    if vendor not in ("claude", "agy"):
+        return "skip", f"a {vendor} lane", None
     exit_file = run / "exit.txt"
     if not exit_file.exists():
         return "skip", "running, or stopped without an exit code", None
     if read(exit_file) in ("", "0"):
         return "skip", "finished", None
     ended = dt.datetime.fromtimestamp(exit_file.stat().st_mtime).astimezone()
-    limited, reset = parse_limit(tail(run / "last-message.md", 800) + "\n" + tail(run / "stderr.log", 800), ended)
-    if not limited:
+    if vendor == "agy":
+        cause, reset = agy_stop(run, ended)
+    else:
+        limited, reset = parse_limit(tail(run / "last-message.md", 800) + "\n" + tail(run / "stderr.log", 800), ended)
+        cause = "limit" if limited else None
+    if not cause:
         return "skip", f"failed with exit {read(exit_file)}, not a usage limit", None
     if (run / "no-autoresume").exists():
         return "skip", "held by a no-autoresume file", reset
@@ -144,6 +179,17 @@ def decide(runs, opts, at=None):
         return "skip", "already resumed, new run not visible yet", reset
     if at - ended > dt.timedelta(hours=opts.max_age_hours):
         return "skip", f"cut off more than {opts.max_age_hours:g} h ago", reset
+    if cause == "dropped":
+        streak = 0
+        for past in reversed(runs):
+            if read(past / "exit.txt") in ("", "0") or agy_stop(past, ended)[0] != "dropped":
+                break
+            streak += 1
+        if streak > AGY_RETRIES:
+            return "skip", f"connection dropped {streak} times in a row, left for the lead", None
+        due = ended + dt.timedelta(minutes=2)
+        return ("resume", "connection dropped", None) if at >= due else \
+               ("wait", f"connection dropped, next try {due:%H:%M}", due)
     if reset is None:
         due = ended + dt.timedelta(minutes=opts.retry_minutes)
         return ("resume", "limit with no readable reset time, trying", None) if at >= due else \
@@ -154,25 +200,28 @@ def decide(runs, opts, at=None):
     return "resume", f"limit reset at {reset:%a %H:%M}", reset
 
 
-def resume(root, lane, runs, opts):
+def resume(root, lane, runs, opts, reason=""):
     run, sid = runs[-1], session_id(runs)
     if not sid:
         log(f"{lane}: no session id in any run folder, cannot resume")
         (run / "no-autoresume").write_text("no session id found\n")
         return
     saved = (read(run / "model.txt") or "opus high").split()
-    model, effort = opts.model or saved[0], opts.effort or (saved[1] if len(saved) > 1 else "high")
+    agy = read(run / "vendor.txt") == "agy"  # --model names a Claude model, so an agy lane keeps its own
+    model, effort = (not agy and opts.model) or saved[0], opts.effort or (saved[1] if len(saved) > 1 else "high")
     # lane_handoff.sh wake resumes the session, or starts a fresh one from the lane's handoff file when the
     # session has grown large: after a limit the cache is cold, so a resume would pay for the whole history.
+    dropped = reason.startswith("connection dropped")
+    message = DROPPED if dropped and opts.message == MESSAGE else opts.message
     env = dict(os.environ, LANE_MODEL=model, LANE_EFFORT=effort)
-    subprocess.Popen([str(HERE / "lane_handoff.sh"), "wake", str(root), lane, opts.message],
+    subprocess.Popen([str(HERE / "lane_handoff.sh"), "wake", str(root), lane, message],
                      cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
     (run / "autoresumed.txt").write_text(f"{now().isoformat()} session {sid} on {model} {effort}\n")
     log(f"{lane}: resumed session {sid} on {model} {effort}")
     if opts.mail:
         subprocess.run([sys.executable, "-I", str(HERE / "mail.py"), "send", opts.mail,
-                        f"autoresume: lane {lane} was cut off by the usage limit and is running again "
+                        f"autoresume: lane {lane} was cut off by {'a network or server error' if dropped else 'the usage limit'} and is running again "
                         f"(session {sid}, {model} {effort}).", "--from", "autoresume"],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -187,7 +236,7 @@ def sweep(opts, act, said):
             if not act:
                 print(f"{lane:28} {runs[-1].name[-15:]}  {action:6} {reason}")
             elif action == "resume":
-                resume(root, lane, runs, opts)
+                resume(root, lane, runs, opts, reason)
             elif action == "wait" and said.get(runs[-1]) != reason:
                 said[runs[-1]] = reason
                 log(f"{lane}: {reason}")
@@ -227,7 +276,7 @@ def service(opts):
     unit_file.parent.mkdir(parents=True, exist_ok=True)
     # The lane needs the agent CLI on PATH; a user service starts with a bare one, so keep this shell's.
     unit_file.write_text(f"""[Unit]
-Description=Resume agent lanes cut off by a usage limit
+Description=Resume agent lanes cut off by a usage limit or a dropped connection
 
 [Service]
 Environment=PATH={os.environ.get("PATH", "")}
@@ -266,7 +315,7 @@ def selftest():
     with tempfile.TemporaryDirectory(prefix="autoresume-selftest-") as tmp:
         agents = Path(tmp) / "work" / "agents"
 
-        def run(lane, stamp, exit_code, message, age_h=1.0, vendor="claude", extra=()):
+        def run(lane, stamp, exit_code, message, age_h=1.0, vendor="claude", extra=(), agy=None):
             folder = agents / f"{lane}-{stamp}"
             folder.mkdir(parents=True)
             (folder / "vendor.txt").write_text(vendor + "\n")
@@ -277,6 +326,8 @@ def selftest():
                 (folder / "exit.txt").write_text(f"{exit_code}\n")
                 stamp_s = (at - dt.timedelta(hours=age_h)).timestamp()
                 os.utime(folder / "exit.txt", (stamp_s, stamp_s))
+            if agy:
+                (folder / "stderr.log").write_text(f"error: stopped\nAGY_ERROR: {json.dumps(agy)}\n")
             for name in extra:
                 (folder / name).write_text("x\n")
 
@@ -292,7 +343,24 @@ def selftest():
         run("twice", "20260310-080000", 1, hit.format("9:00am"), age_h=4)
         run("twice", "20260310-100000", 0, "Finished after the resume.")
         run("notime", "20260310-090000", 1, "You've hit your limit.", age_h=1.0)
-        want = {"due": "resume", "later": "wait", "done": "skip", "broken": "skip", "held": "skip", "stale": "skip",
+        quota = {"short_error": "RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in {}.",
+                 "status": "RESOURCE_EXHAUSTED", "error_code": 429, "retryable": True}
+        network = {"short_error": "context deadline exceeded", "status": "DEADLINE_EXCEEDED", "error_code": 4,
+                   "retryable": True}
+
+        def after(text):
+            return dict(quota, short_error=quota["short_error"].format(text))
+
+        run("g-due", "20260310-090000", 3, "", vendor="agy", agy=after("28m1s"))
+        run("g-later", "20260310-090000", 3, "", vendor="agy", agy=after("2h23m54s"))
+        run("g-net", "20260310-090000", 3, "", vendor="agy", agy=network)
+        run("g-gone", "20260310-090000", 3, "", vendor="agy",
+            agy={"short_error": "NOT_FOUND (code 404)", "status": "NOT_FOUND", "error_code": 404, "retryable": False})
+        run("g-crash", "20260310-090000", 1, "", vendor="agy")
+        for n in range(4):
+            run("g-loop", f"20260310-09000{n}", 3, "", vendor="agy", agy=network)
+        want = {"g-due": "resume", "g-later": "wait", "g-net": "resume", "g-gone": "skip", "g-crash": "skip",
+                "g-loop": "skip", "due": "resume", "later": "wait", "done": "skip", "broken": "skip", "held": "skip", "stale": "skip",
                 "codex": "skip", "alive": "skip", "twice": "skip", "notime": "resume"}
         runs = newest_runs(tmp)
         got = {lane: decide(folders, opts, at)[0] for lane, folders in runs.items()}

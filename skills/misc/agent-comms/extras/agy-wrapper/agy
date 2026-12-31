@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# agy-shared-invocation-lock-v2
+#
+# Drop-in replacement for the v1 launcher at ~/.local/bin/agy (marker: agy-shared-invocation-lock-v1).
+#
+# v1 held an EXCLUSIVE flock for the whole invocation, so every agy call on the machine ran one at
+# a time. v2 keeps one lock file but uses it as a reader/writer lock:
+#
+#   * print-mode runs (-p / --print / --prompt) normally take a SHARED lock and run concurrently;
+#   * only when the cached OAuth token is expired (or about to) does one caller take the EXCLUSIVE
+#     lock, refresh the token alone with a cheap `-p /usage` call (no model turn, ~4 s), then
+#     convert to shared and run;
+#   * interactive sessions and subcommands take no lock at all. A long-lived session refreshes its
+#     own token in-process; holding a shared lock for hours would starve the refresher.
+#
+# Token expiry is derived without touching the secret: the CLI stores the token in the Secret
+# Service item (service=gemini, username=antigravity) and rewrites it on every refresh, so the
+# item's `Modified` time + the 1 h token lifetime is the expiry. If the keyring cannot be read the
+# token is treated as expired, which degrades to v1 behaviour (serialize), never to "run unlocked".
+#
+# Env knobs:
+#   AGY_NATIVE                 path to the real binary   (default ~/.local/lib/agy-locked/agy.native)
+#   AGY_SHARED_DIR             lock directory            (default $XDG_CACHE_HOME/agy-shared)
+#   AGY_GLOBAL_LOCK_TIMEOUT    seconds to wait for a lock (default 180; exit 75 when it expires)
+#   AGY_REFRESH_MARGIN         refresh when this close to expiry, seconds (default 30)
+#   AGY_TOKEN_LIFETIME         seconds (default 3600, observed: 3599.5)
+#   AGY_TOKEN_EXPIRY_FILE      tests only: read expiry epoch from this file instead of the keyring
+set -euo pipefail
+
+native="${AGY_NATIVE:-$HOME/.local/lib/agy-locked/agy.native}"
+agy_shared_dir="${AGY_SHARED_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/agy-shared}"
+wait_s="${AGY_GLOBAL_LOCK_TIMEOUT:-180}"
+margin="${AGY_REFRESH_MARGIN:-30}"
+lifetime="${AGY_TOKEN_LIFETIME:-3600}"
+
+# Only headless print runs are locked. Everything else (interactive, subcommands, --help) runs bare.
+print_mode=0
+for a in "$@"; do
+  case "$a" in
+    -p|--print|--prompt|--print=*|--prompt=*) print_mode=1 ;;
+  esac
+done
+if [ "$print_mode" = 0 ]; then
+  exec "$native" "$@"
+fi
+
+mkdir -p "$agy_shared_dir"
+chmod 700 "$agy_shared_dir"
+
+token_expiry() {
+  if [ -n "${AGY_TOKEN_EXPIRY_FILE:-}" ]; then
+    cat "$AGY_TOKEN_EXPIRY_FILE" 2>/dev/null || echo 0
+    return
+  fi
+  local path mod
+  path=$(busctl --user call org.freedesktop.secrets /org/freedesktop/secrets \
+      org.freedesktop.Secret.Service SearchItems 'a{ss}' 2 service gemini username antigravity \
+      2>/dev/null | awk '{print $3}' | tr -d '"') || true
+  case "$path" in /org/freedesktop/secrets/*) ;; *) echo 0; return ;; esac
+  mod=$(busctl --user get-property org.freedesktop.secrets "$path" \
+      org.freedesktop.Secret.Item Modified 2>/dev/null | awk '{print $2}') || true
+  case "$mod" in ''|*[!0-9]*) echo 0; return ;; esac
+  echo $((mod + lifetime))
+}
+
+stale() {
+  local now exp
+  now=$(date +%s)
+  exp=$(token_expiry)
+  [ $((exp - now)) -le "$margin" ]
+}
+
+busy() {
+  echo 'AGY shared invocation lock is busy; retry later.' >&2
+  exit 75
+}
+
+exec 9>"$agy_shared_dir/invocation.lock"
+deadline=$(( $(date +%s) + wait_s ))
+
+# Fresh token: take the shared lock and go. Stale token: do NOT queue on an exclusive lock (that
+# would make every caller that arrived while the token was stale run one at a time until the
+# shared holders drain). Instead poll: whoever wins a non-blocking exclusive grab refreshes; the
+# rest re-check freshness every half second and join as shared readers as soon as it is fresh.
+while :; do
+  if ! stale; then
+    remain=$(( deadline - $(date +%s) ))
+    [ "$remain" -gt 0 ] || busy
+    flock -w "$remain" -s 9 || busy
+    break
+  fi
+  if flock -n -x 9; then
+    # Re-check under the lock: the previous holder may have refreshed already.
+    if stale; then
+      # One process refreshes alone. /usage authenticates (refreshing an expired token) and
+      # prints quota, no model turn. BROWSER=true so an unrecoverable auth state fails instead
+      # of popping a login window from a background job.
+      BROWSER=true "$native" -p /usage --output-format json >/dev/null 2>&1 || true
+    fi
+    # Convert exclusive -> shared so waiting readers can start while we run.
+    flock -s 9
+    break
+  fi
+  [ "$(date +%s)" -lt "$deadline" ] || busy
+  sleep 0.5
+done
+
+exec "$native" "$@"

@@ -18,12 +18,13 @@
 #             claude  opus, fable, sonnet, haiku: the newest version of each (latest_model.py)
 #             codex   astra = gpt-6.2-astra, sol = gpt-6.2-sol (Codex's default), luna = gpt-6-luna (cheap)
 #             agy     neon = gemini-4-neon (the default), carbon = gemini-4-carbon,
-#                     hydrogen = gemini-4-hydrogen, agy-opus and agy-sonnet = the newest
+#                     hydrogen = gemini-4-hydrogen, helium = gemini-helium,
+#                     agy-opus and agy-sonnet = the newest
 #                     Claude Opus and Sonnet agy offers, orch = Orchestrator (Neon plans,
-#                     Hydrogen executes), orch-carbon, orch-argon
+#                     Hydrogen executes), orch-carbon
 #                     (agy ids carry the effort: gemini-4-neon-high. Carbon and the Claude
-#                     models stop at high, and we never go above high; Orchestrator takes no effort. argon, flash and
-#                     gpt-oss are gone from agy.)
+#                     models stop at high, and we never go above high; Orchestrator takes no effort. argon,
+#                     orch-argon, flash and gpt-oss are gone from agy.)
 #   effort  low | medium | high (high is the ceiling we use)
 #   id      the session/thread/conversation id from the earlier run's id.txt
 #
@@ -49,13 +50,13 @@ case "$VENDOR" in
       neon) MODEL=gemini-4-neon ;;
       carbon) MODEL=gemini-4-carbon ;;
       hydrogen) MODEL=gemini-4-hydrogen ;;
+      helium) MODEL=gemini-helium ;;
       agy-opus|opus) MODEL="$(python3 -I "$SCRIPT_DIR/latest_model.py" --agy opus)" || exit 2 ;;
       agy-sonnet|sonnet) MODEL="$(python3 -I "$SCRIPT_DIR/latest_model.py" --agy sonnet)" || exit 2 ;;
       orch|orchestrator|orch-neon) MODEL=gemini-pro-orchestrator-neon ;;
       orch-carbon) MODEL=gemini-pro-orchestrator ;;
-      orch-argon) MODEL=gemini-pro-orchestrator-argon ;;
-      argon|gemini-4-argon*|flash|gemini-3*|gpt-oss*)
-        echo "agy no longer offers $MODEL: use neon, carbon, hydrogen or orch-argon (agy models lists them)" >&2; exit 2 ;;
+      argon|orch-argon|gemini-4-argon*|gemini-pro-orchestrator-argon|flash|gemini-3*|gpt-oss*)
+        echo "agy no longer offers $MODEL: use neon, carbon, helium, hydrogen or orch (agy models lists them)" >&2; exit 2 ;;
     esac
     case "$MODEL" in
       *-xhigh|*-max) echo "$MODEL: use high at most" >&2; exit 2 ;;
@@ -128,5 +129,7 @@ case "$VENDOR" in
   agy)    pick 'select(.event=="result") | .result.conversation_id // empty' > "$RUN/id.txt"
           jq -rR 'fromjson? | select(.event=="result") | .result.response // empty' "$EV" > "$RUN/last-message.md" 2>/dev/null ;;
 esac
+# A lane that was stopped wrote no result event; its first event names the session, so it stays resumable.
+[ -s "$RUN/id.txt" ] || grep -m1 -oE '"(session_id|conversation_id)":"[0-9a-f-]{36}"' "$EV" | cut -d'"' -f4 > "$RUN/id.txt"
 exit $CODE
 # Stop a lane with: kill $(cat <run>/pid.txt). Never pkill by name; other sessions share the binaries.

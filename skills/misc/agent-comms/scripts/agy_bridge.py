@@ -29,19 +29,21 @@ import mail  # noqa: E402
 HOME = os.path.expanduser("~")
 MAIL_PY = os.path.join(SCRIPT_DIR, "mail.py")
 
-# Antigravity model ids as `agy models` lists them (agy 1.5.20). The effort is part of the id.
-# Defaults when no effort is given: Neon high, Carbon medium, Hydrogen medium. We never go above high.
+# Antigravity model ids as `agy models` lists them (agy 1.6.7). The effort is part of the id.
+# Defaults when no effort is given: Neon high, the others medium. We never go above high.
 AGY_DEFAULT_MODEL = "gemini-4-neon-high"
 AGY_BASES = {
-    # base id: (label in cli.log, default effort, efforts agy accepts)
-    "gemini-4-neon": ("gemini 4 neon", "high", ("low", "medium", "high")),
-    "gemini-4-carbon": ("gemini 4 carbon", "medium", ("low", "medium", "high")),
-    "gemini-4-hydrogen": ("gemini 4 hydrogen", "medium", ("low", "medium", "high")),
+    # base id: (default effort, efforts we use)
+    "gemini-4-neon": ("high", ("low", "medium", "high")),
+    "gemini-4-carbon": ("medium", ("low", "medium", "high")),
+    "gemini-4-hydrogen": ("medium", ("low", "medium", "high")),
+    "gemini-helium": ("medium", ("low", "medium", "high")),
 }
 AGY_ALIASES = {
     "neon": "gemini-4-neon",
     "carbon": "gemini-4-carbon",
     "hydrogen": "gemini-4-hydrogen",
+    "helium": "gemini-helium",
 }
 # Claude on agy has no version here: agy-opus and agy-sonnet are the newest `agy models` offers.
 AGY_CLAUDE_EFFORT = {"opus": "high", "sonnet": "medium"}
@@ -51,19 +53,19 @@ AGY_ORCHESTRATORS = {
     "orch": "gemini-pro-orchestrator-neon",
     "orch-neon": "gemini-pro-orchestrator-neon",
     "orch-carbon": "gemini-pro-orchestrator",
-    "orch-argon": "gemini-pro-orchestrator-argon",
 }
 # Gone from agy for Pro/Ultra accounts: (id prefix, what to use instead).
 AGY_RETIRED = {
-    "argon": ("gemini-4-argon", "orch-argon (Argon is only an Orchestrator planner now) or carbon"),
+    "argon": ("gemini-4-argon", "carbon (Google routes Argon to it since 15 Dec 2026)"),
+    "orch-argon": ("gemini-pro-orchestrator-argon", "orch or orch-carbon"),
     "flash": ("gemini-3.8-flash", "hydrogen-low"),
     "gpt-oss": ("gpt-oss-120b", "hydrogen-low"),
 }
 
 MODEL_SHORT = dict(AGY_ORCHESTRATORS)
 for _alias, _base in AGY_ALIASES.items():
-    MODEL_SHORT[_alias] = f"{_base}-{AGY_BASES[_base][1]}"
-    for _eff in AGY_BASES[_base][2]:
+    MODEL_SHORT[_alias] = f"{_base}-{AGY_BASES[_base][0]}"
+    for _eff in AGY_BASES[_base][1]:
         MODEL_SHORT[f"{_alias}-{_eff}"] = f"{_base}-{_eff}"
 
 
@@ -117,18 +119,13 @@ def normalize_agy_model(m, strict=True):
         raise SystemExit(f"agy_bridge: model {m!r} is not offered by agy any more; use {hint}")
     low = m.lower()
     if low.startswith("orchestrator"):  # "Orchestrator (Neon)" from cli.log
-        for name, mid in (("neon", "gemini-pro-orchestrator-neon"), ("argon", "gemini-pro-orchestrator-argon")):
-            if name in low:
-                return mid
-        return "gemini-pro-orchestrator"
-    # Map a bare base id or a human label from cli.log back to a model id
-    for base, (label, default, efforts) in AGY_BASES.items():
-        if label in low or m == base:
-            for eff in sorted(efforts, key=len, reverse=True):
-                if f"({eff})" in low:
-                    return f"{base}-{eff}"
-            return f"{base}-{default}"
-    return m
+        return "gemini-pro-orchestrator-neon" if "neon" in low else "gemini-pro-orchestrator"
+    # A label from cli.log ("Gemini Neon (High)"), or a bare base id, becomes an id with its effort.
+    mid = list_peers.agy_label_to_id(m)
+    if mid in AGY_BASES:
+        return f"{mid}-{AGY_BASES[mid][0]}"
+    # Somebody's own session may sit on xhigh; what we resume never goes above high.
+    return re.sub(r"-xhigh$", "-high", mid) if not strict else mid
 
 
 def with_effort(model, effort):
@@ -136,7 +133,7 @@ def with_effort(model, effort):
     if not effort or model in AGY_ORCHESTRATORS.values():
         return model
     base = re.sub(r"-(low|medium|high|xhigh)$", "", model)
-    efforts = AGY_BASES.get(base, (None, None, ("low", "medium", "high")))[2]
+    efforts = AGY_BASES.get(base, (None, ("low", "medium", "high")))[1]
     if effort not in efforts:
         raise SystemExit(f"agy_bridge: {base} takes effort {', '.join(efforts)}, not {effort}")
     return f"{base}-{effort}"
