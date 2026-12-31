@@ -144,6 +144,17 @@ def alive(pid):
         return False
 
 
+def retrying(run, patience=600):
+    """True while run_lane.sh is between tries of an agy lane that hit a backend error."""
+    path = os.path.join(run, 'stderr.log')
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            last = f.read().rstrip().rsplit('\n', 1)[-1]
+        return last.startswith('run_lane: agy backend error') and time.time() - os.path.getmtime(path) < patience
+    except OSError:
+        return False
+
+
 def main(argv=None):
     run, label, from_end = parse_args(sys.argv[1:] if argv is None else argv)
     ev, pidf, vf = (os.path.join(run, f) for f in ('events.jsonl', 'pid.txt', 'vendor.txt'))
@@ -183,6 +194,14 @@ def main(argv=None):
             if not alive(pid):
                 time.sleep(2)
                 xf = os.path.join(run, 'exit.txt')
+                if not os.path.exists(xf) and retrying(run):
+                    # run_lane.sh pauses, then resumes the agy conversation under a new pid.
+                    try:
+                        with open(pidf, encoding='utf-8') as f:
+                            pid = int(f.read().strip())
+                    except (OSError, ValueError):
+                        pass
+                    continue
                 code = open(xf, encoding='utf-8').read().strip() if os.path.exists(xf) else '?'
                 watcher.say(f'finished, exit {code}')
                 break

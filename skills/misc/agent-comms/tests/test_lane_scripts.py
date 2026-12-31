@@ -207,6 +207,44 @@ class TestLaneGuardAndHandoff(IsolatedTestCase):
         self.assertEqual((run / "id.txt").read_text(encoding="utf-8").strip(), cid)
         self.assertEqual((run / "model-id.txt").read_text(encoding="utf-8").strip(), "gemini-helium-low")
 
+    def run_flaky_agy(self, name, error, code=3, note=""):
+        """A lane whose first agy call fails with `error`; later calls succeed. Returns (result, run, calls)."""
+        root = self.tmp / name
+        root.mkdir()
+        brief = root / "brief.md"
+        brief.write_text("x\n", encoding="utf-8")
+        calls = root / "calls"
+        fail = json.dumps({"event": "result", "result": {"conversation_id": "c-1", "status": "ERROR",
+                                                         "response": "half", "error": error}})
+        done = json.dumps({"event": "result", "result": {"conversation_id": "c-1", "status": "SUCCESS",
+                                                         "response": "whole"}})
+        self.install_stub("agy", f"""echo "$*" >> "{calls}"
+if [ "$(grep -c -- '--model' "{calls}")" = 1 ]; then
+  echo '{fail}'; echo '{note}' >&2; exit {code}
+fi
+echo '{done}'
+""")
+        res = self.run_script("run_lane.sh", "agy", "neon", "high", str(root), "w", str(brief),
+                              env={"LANE_AGY_RETRY_DELAY": "0"})
+        run = self.tmp / res.stdout.splitlines()[0]
+        return res, run, calls.read_text(encoding="utf-8").count("--model")
+
+    def test_agy_backend_errors_are_retried_in_the_same_conversation(self):
+        res, run, calls = self.run_flaky_agy("r404", "NOT_FOUND (code 404): Requested entity was not found.")
+        self.assertEqual((res.returncode, calls), (0, 2))
+        self.assertEqual((run / "exit.txt").read_text().strip(), "0")
+        self.assertEqual((run / "last-message.md").read_text(encoding="utf-8").split(), ["half", "whole"])
+        res, _, calls = self.run_flaky_agy("rnet", "There was a network issue connecting to the server.",
+                                           note='AGY_ERROR: {"status":"DEADLINE_EXCEEDED","retryable":true}')
+        self.assertEqual((res.returncode, calls), (0, 2))
+
+    def test_agy_quota_and_stopped_lanes_are_not_retried(self):
+        res, _, calls = self.run_flaky_agy("rquota", "Individual quota reached. Resets in 28m1s.",
+                                           note='AGY_ERROR: {"status":"RESOURCE_EXHAUSTED","retryable":true}')
+        self.assertEqual((res.returncode, calls), (3, 1))
+        res, _, calls = self.run_flaky_agy("rkill", "UNAVAILABLE", code=143)
+        self.assertEqual((res.returncode, calls), (143, 1))
+
     def test_resource_lock_who_and_cleanup_on_failure(self):
         lock_dir = self.tmp / "locks"
         env = {"AGENT_LOCK_DIR": str(lock_dir)}

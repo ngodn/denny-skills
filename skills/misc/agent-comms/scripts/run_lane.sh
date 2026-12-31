@@ -116,7 +116,33 @@ case "$VENDOR" in
     [ -n "$RESUME" ] && ARGS+=(--conversation "$RESUME")
     agy "${ARGS[@]}" </dev/null > "$RUN/events.jsonl" 2> "$RUN/stderr.log" & ;;
 esac
-echo $! > "$RUN/pid.txt"; wait $!; CODE=$?; echo $CODE > "$RUN/exit.txt"
+echo $! > "$RUN/pid.txt"; wait $!; CODE=$?
+
+# agy: a transient backend error (a 404 NOT_FOUND from Gemini's model routing, a 5xx, a dropped connection)
+# ends the turn mid-work with the conversation intact. Resume it with a short "continue" up to
+# LANE_AGY_RETRIES times (default 2, 0 turns it off). A used-up quota (429) is autoresume.py's job, and a
+# lane somebody stopped (exit 128 and up, or an "interrupted" result) stays stopped.
+if [ "$VENDOR" = agy ]; then
+  tries=0; seen=0
+  while [ "$CODE" -ne 0 ] && [ "$CODE" -lt 128 ] && [ "$tries" -lt "${LANE_AGY_RETRIES:-2}" ]; do
+    last=$(jq -cR 'fromjson? | select(.event=="result") | .result' "$RUN/events.jsonl" 2>/dev/null | tail -1)
+    conv=$(jq -r '.conversation_id // empty' <<< "$last"); err=$(jq -r '.error // empty' <<< "$last")
+    note=$(tail -c "+$((seen + 1))" "$RUN/stderr.log" | sed -n 's/.*AGY_ERROR: *//p' | tail -1)  # this try only
+    [ -n "$conv" ] && [ "$(jq -r '.finished_reason // empty' <<< "$last")" != interrupted ] || break
+    case "$err $note" in *RESOURCE_EXHAUSTED*|*"code 429"*|*"limit reached"*|*"quota reached"*) break ;; esac
+    [[ "$err" =~ NOT_FOUND|UNAVAILABLE|INTERNAL|DEADLINE_EXCEEDED|code\ 5[0-9][0-9] ]] \
+      || [ "$(jq -r '.retryable // empty' <<< "$note" 2>/dev/null)" = true ] || break
+    tries=$((tries + 1)); seen=$(stat -c %s "$RUN/stderr.log")
+    echo "run_lane: agy backend error ($err); resuming conversation $conv, try $tries" >> "$RUN/stderr.log"
+    sleep "${LANE_AGY_RETRY_DELAY:-30}"
+    agy -p "Your last request failed on a transient backend error. Continue exactly where you stopped." \
+      --model "$MODEL" --dangerously-skip-permissions --output-format stream-json \
+      --add-dir "$ROOT" "${EXTRA_DIRS[@]}" --conversation "$conv" \
+      </dev/null >> "$RUN/events.jsonl" 2>> "$RUN/stderr.log" &
+    echo $! > "$RUN/pid.txt"; wait $!; CODE=$?
+  done
+fi
+echo $CODE > "$RUN/exit.txt"
 
 # One id and one final message per run, whatever the vendor. `fromjson?` skips stray non-JSON
 # lines (a version manager can print a notice into stdout).
@@ -127,7 +153,7 @@ case "$VENDOR" in
           jq -rR 'fromjson? | select(.type=="result") | .result // empty' "$EV" > "$RUN/last-message.md" 2>/dev/null ;;
   codex)  grep -m1 -o '"thread_id":"[^"]*"' "$EV" | cut -d'"' -f4 > "$RUN/id.txt" ;;
   agy)    pick 'select(.event=="result") | .result.conversation_id // empty' > "$RUN/id.txt"
-          jq -rR 'fromjson? | select(.event=="result") | .result.response // empty' "$EV" > "$RUN/last-message.md" 2>/dev/null ;;
+          jq -rR 'fromjson? | select(.event=="result") | .result.response // "" | select(. != "")' "$EV" > "$RUN/last-message.md" 2>/dev/null ;;
 esac
 # A lane that was stopped wrote no result event; its first event names the session, so it stays resumable.
 [ -s "$RUN/id.txt" ] || grep -m1 -oE '"(session_id|conversation_id)":"[0-9a-f-]{36}"' "$EV" | cut -d'"' -f4 > "$RUN/id.txt"
